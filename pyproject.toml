@@ -1,0 +1,10 @@
+[project]
+name = "cycloroute"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.4",
+    "pandas>=3.0.6",
+    "pyside6>=6.12.0",
+    "requests>=2.34.2",
+]
