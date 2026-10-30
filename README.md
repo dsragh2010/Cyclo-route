@@ -1,237 +1,754 @@
-# CycloRoute — Project Synopsis
+<a id="top"></a>
 
-A Python desktop application that analyzes cycling routes using real physics (gradient, rolling resistance, aerodynamic drag), current wind data from public weather APIs, and user-reported local knowledge (such as a waterlogged section of road). Built with Python, SQLite, and PySide6 as a ten-day mentored learning project on openSUSE Tumbleweed, with the goal of understanding every line of source code.
+<div align="center">
+
+# 🚴 CycloRoute
+
+### Physics-based cycling route analyser
+
+*How hard is the ride, really? Gradient · surface · wind · local knowledge*
+
+<br>
+
+![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white&style=for-the-badge)
+![PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-41CD52?logo=qt&logoColor=white&style=for-the-badge)
+![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white&style=for-the-badge)
+![uv](https://img.shields.io/badge/Environment-uv-DE5FE9?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-40%20passing-2EA44F?style=for-the-badge)
+
+![openSUSE](https://img.shields.io/badge/openSUSE%20Tumbleweed-tested-73BA25?logo=opensuse&logoColor=white&style=flat-square)
+![Debian](https://img.shields.io/badge/Debian%20%2F%20Ubuntu-commands%20provided-A81D33?logo=debian&logoColor=white&style=flat-square)
+![Fedora](https://img.shields.io/badge/Fedora-commands%20provided-51A2DA?logo=fedora&logoColor=white&style=flat-square)
+
+<br>
+
+<img src="docs/screenshot.png" alt="CycloRoute showing a 63.1 km analysis from Chennai to Chengalpattu: distance, energy, time and a per-chunk table" width="880">
+
+<sub>The Analysis tab after analysing Chennai → Chengalpattu: 63.1 km, 1145 kJ, 175 min at 85 kg and 6 m/s.</sub>
+
+<br>
+
+[**Objective**](#s1) · [**Problem**](#s2) · [**Solution**](#s3) · [**Limitations**](#s4) · [**Software**](#s5) · [**Concepts**](#s6) · [**Bibliography**](#s8) · [**Replicate it**](#s9)
+
+</div>
+
+<br>
+
+## 📋 Project synopsis
+
+| | |
+|---|---|
+| **Project type** | Desktop application: Python · SQLite · PySide6 |
+| **Author** | *[your name]* |
+| **Guide / supervisor** | *[name of your senior or guide]* |
+| **Institution / course** | *[institution, department, course]* |
+| **Submission** | October 2026 |
+| **Developed and tested on** | openSUSE Tumbleweed (GNOME) |
+| **Setup commands provided for** | openSUSE Tumbleweed · Debian-based · Fedora-based (see [Section 9](#s9)) |
+
+> [!IMPORTANT]
+> The program was **developed and tested on openSUSE Tumbleweed only**. Section 9 also gives exact
+> setup commands for **Debian-based** and **Fedora-based** systems. Those follow each distribution's
+> own package names but were **not tested by the author**. Package names differ between
+> distributions, so read the warning at the start of Section 9 before copying any command.
+
+<br>
+
+## 📑 Table of contents
+
+1. [Objective](#s1)
+2. [Problem statement](#s2)
+3. [Proposed solution](#s3)
+4. [Limitations and future work](#s4)
+5. [Software used](#s5)
+6. [Physics, mathematics and engineering concepts](#s6)
+7. [Project structure and database](#s7)
+8. [Bibliography](#s8)
+9. [Where this project was created and how to replicate it](#s9)
 
 ---
 
-## 1. Title
+<a id="s1"></a>
 
-**CycloRoute** — a deterministic cycling-route effort analyzer with a PySide6 desktop front-end, a SQLite persistence layer, and a future-facing per-chunk data logger for predictive modeling.
+## 1 · 🎯 Objective
 
----
+The objective of CycloRoute is to build a desktop application that estimates **how hard a cycling
+route really is**, rather than only how long it is. For a route between two places entered by the
+user, the application must:
 
-## 2. Objective
+1. **Fetch** a cycling route and cut it into short segments of about 500 m.
+2. **Compute**, for every segment, the three resistive forces a cyclist works against (gravity on
+   slopes, rolling resistance of the surface, aerodynamic drag including the effect of wind), and
+   from them the power, time and energy needed.
+3. **Use local knowledge** supplied by users (for example "this road is waterlogged after rain") to
+   change the assumed surface of the affected segments.
+4. **Store** every analysis in a local SQLite database, so that a dataset for future predictive work
+   is built up over time.
+5. **Present** everything in a clean graphical interface.
 
-The primary objective of CycloRoute is to estimate, for a given cycling trip between two named places, the total mechanical energy the rider must deliver and the trip's total time. The route is fetched from a public routing service, broken into roughly 500 m chunks, classical mechanics is applied to each chunk, and the results are aggregated.
+A second, equally important objective was educational: the project was built over a fixed 10-day plan
+with the rule that every line of code must be understood and explainable. This shaped the design
+towards small modules with one job each.
 
-A secondary objective is to record every analysis run, chunk by chunk, into a SQLite database. This accumulated data becomes a future training set for predictive modeling without disturbing the deterministic physics engine.
-
-A third objective, equal in weight to the other two, is pedagogical. Every line of source code was written by the student under mentor guidance. Each design decision, formula, and Python idiom was explained and understood before being committed.
-
-The deliverable is a working desktop application plus a clean, modular, well-tested codebase. It can be extended with a map widget or a machine-learning layer without rewrites.
-
----
-
-## 3. Problem and Solution
-
-**Problem.** A cyclist planning a trip from one town to another usually has only the trip's total distance and a rough idea of elevation. They have no easy way of knowing how much energy the trip will demand, how long it will take at a chosen speed, or where the headwinds, climbs, and rough surfaces will make the hardest sections.
-
-Public routing services give the polyline. Public weather services give the wind at a point. Neither combines the two into a per-segment effort estimate. Neither accounts for the rider's local knowledge that a particular road is waterlogged after rain or recently paved. Commercial cycling computers solve this for the rider who already owns the hardware, but not for the rider planning a trip at a desk.
-
-**Solution.** CycloRoute combines four free public APIs with a deterministic physics engine written in pure Python and a SQLite database. The APIs are Photon for place-name geocoding, OSRM for the bicycle route between two coordinates, Open-Meteo for current wind and for elevation, and OpenTopoData as an elevation fallback. The database stores both local user reports and per-chunk analysis logs.
-
-The user enters a start place and a destination, picks candidates from a dropdown, chooses a default surface, a rider mass, and a cruising speed. The application returns the total distance, total energy in kilojoules, total time in minutes, and a per-chunk table. The table shows the gradient, surface, wind, three forces, power, and time of each segment.
-
-Local reports override the default surface within 300 m of the report's location. Resolved reports are kept with `is_active = 0` rather than deleted, so the database becomes a historical record rather than a temporary cache.
+<p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
 
-## 4. Architecture
+<a id="s2"></a>
 
-The project is deliberately split into modules with one job each, and dependencies only flow downward. Importing a module has no side effects: no module writes to the database, calls the network, or creates a window at import time.
+## 2 · ❓ Problem statement
+
+General-purpose map applications report distance and travel time. For a cyclist, these two numbers
+hide most of what matters:
+
+| Factor | Why it matters |
+|---|---|
+| ⛰️ **Terrain** | A flat 60 km and a rolling 60 km take very different amounts of energy. Gradient changes the gravitational force directly. |
+| 🛣️ **Surface** | Rolling resistance on mud or sand is several times that on asphalt. |
+| 💨 **Wind** | Air drag grows with the *square* of the speed relative to the air, so a headwind costs far more than a tailwind saves. |
+| 📍 **Local conditions** | Flooded sections after rain, broken roads and similar facts are known to local riders but absent from map data. |
+
+No single free tool combines these factors per segment of a chosen route, lets local riders correct
+the surface, and keeps the results as structured data. CycloRoute addresses this gap.
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
+
+---
+
+<a id="s3"></a>
+
+## 3 · 💡 Proposed solution
+
+CycloRoute is a modular Python application. Each module has one job, and dependencies point in one
+direction only: the interface depends on analysis, analysis depends on physics, API access and the
+database, never the reverse.
+
+### 3.1 Architecture
+
+```mermaid
+flowchart TD
+    main["main.py<br/>start-up"] --> gui["gui.py<br/>windows, tabs, worker thread"]
+    main --> database
+    gui --> analysis["analysis.py<br/>chunks and pipeline"]
+    gui --> api
+    gui --> database
+    gui --> physics
+    analysis --> physics["physics.py<br/>forces and geometry<br/>(no input/output)"]
+    analysis --> api["api_handler.py<br/>all network calls"]
+    analysis --> database["database.py<br/>all SQLite access"]
+```
+
+### 3.2 Processing pipeline
+
+```mermaid
+flowchart LR
+    A["📍 Place names"] --> B["Geocode<br/>Photon"]
+    B --> C["Route<br/>OSRM"]
+    C --> D["Thin to<br/>every 3rd point"]
+    D --> E["Chunk boundaries<br/>about 500 m"]
+    E --> F["Elevation at boundaries<br/>Open-Meteo, then<br/>OpenTopoData"]
+    F --> G["Chunks<br/>length, bearing,<br/>gradient"]
+    G --> H["Local reports<br/>surface per chunk"]
+    H --> I["Wind every 5 km<br/>Open-Meteo"]
+    I --> J["Physics per chunk<br/>forces, time,<br/>energy, power"]
+    J --> K[("SQLite log")]
+    J --> L["🖥 Summary<br/>and table"]
+```
+
+<details>
+<summary>Plain-text version of the pipeline (for viewers that do not draw diagrams)</summary>
 
 ```
-                       ┌──────────┐
-                       │  main.py │   starts app, creates tables, shows window
-                       └────┬─────┘
-                            │
-                       ┌────▼─────┐
-                       │  gui.py  │   PySide6 window, Analysis + Local reports tabs,
-                       │          │   background Worker (QThread) so UI never freezes
-                       └────┬─────┘
-                            │
-                       ┌────▼──────┐
-                       │ analysis.py│  builds chunks, runs the whole pipeline
-                       └────┬──────┘
-              ┌─────────────┼──────────────┐
-              │             │              │
-        ┌─────▼─────┐ ┌─────▼──────┐ ┌─────▼──────┐
-        │ physics.py │ │ api_handler│ │ database.py│
-        │   forces,  │ │   network  │ │  SQLite    │
-        │   geometry │ │   calls    │ │  read/write│
-        └────────────┘ └────────────┘ └────────────┘
+place names ─► geocode (Photon) ─► route (OSRM, "bicycle" profile requested)
+      ─► thin to every 3rd point ─► choose chunk boundaries (~500 m)
+      ─► elevation at the boundary points only
+         (Open-Meteo, automatic fail-over to OpenTopoData)
+      ─► chunks: length, bearing, gradient ─► apply active local reports (surface per chunk)
+      ─► wind every 5 km (Open-Meteo) ─► forces, time, energy and power per chunk
+      ─► log all chunks to SQLite ─► summary cards + per-chunk table in the GUI
 ```
 
-The dependency rule — lower modules never import higher ones — keeps the physics engine pure (no I/O, no global state). This makes it testable in isolation and lets a future ML layer sit beside it without changing it. The route cache (`data/route_cache.json`) sits beside the database and removes all elevation calls on a re-run of the same trip.
+</details>
+
+### 3.3 Main features
+
+| Feature | What it does |
+|---|---|
+| ⚙️ **Physics engine** (`physics.py`) | Gravitational resistance, rolling resistance for 10 surface types, aerodynamic drag using the wind component along the direction of travel, great-circle distance and compass bearing. No input/output, so it is fully testable. |
+| 🧮 **Route analysis** (`analysis.py`) | Builds chunks, merges the physics with live wind data, applies local reports and records results. |
+| 📌 **Local reports** | A user records a place, a surface and a note. Chunks starting within 300 m of an active report use that surface. Resolved reports are kept (`is_active = 0`), never deleted, so history is preserved. |
+| 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. |
+| 🖥️ **Responsive GUI** (`gui.py`) | Two tabs (Analysis, Local reports). Slow network calls run on a background `QThread`, so the window never freezes. Web-service errors are shown with the service's own explanation. |
+| 📉 **API budget control** | Elevation only at chunk boundaries, wind once per 5 km, route caching, and elevation fail-over to a second provider (see 3.4). |
+| ✅ **Test suite** | 40 offline unit tests (physics, chunking, database, pipeline, API failures, headless GUI). The network is mocked and a temporary database is used. |
+
+### 3.4 Design decision worth explaining: the API call budget
+
+The free Open-Meteo service allows 600 calls per minute, 5,000 per hour and 10,000 per day, and counts
+**every coordinate in a request as one call**. The first version sent every route point for elevation
+and every chunk for wind, about 340 calls for a 40 km route, which triggered HTTP 429 (too many
+requests). The fix has three parts:
+
+1. A chunk's gradient needs only the heights at its two ends, so elevation is requested **at chunk
+   boundaries only**.
+2. Weather models are coarse, so wind is sampled **once per 5 km** block. The total drops to roughly
+   90 calls for the same route.
+3. If Open-Meteo still refuses, the **whole** route is re-requested from OpenTopoData (whose limit
+   counts requests, not points). Providers are **never mixed inside one route**, because two
+   elevation datasets differ by a few metres, which would distort the gradient where they meet.
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
 
-## 5. Physics and Engineering Concepts
+<a id="s4"></a>
 
-For each chunk of road, with rider-plus-bike mass `m`, gradient angle `θ = atan(gradient / 100)` (gradient is given as a percentage, so it is divided by 100 before the arctangent), gravitational acceleration `g = 9.81 m/s²`, and relative air speed `v_rel = v_bike − wind · cos φ`, the three resisting forces are:
+## 4 · ⚠️ Limitations and future work
 
-| Force        | Formula                          | Why |
-|--------------|----------------------------------|-----|
-| Gravity      | `F_gravity = m · g · sin θ`     | The component of weight along the slope. Sign-aware: negative (assisting) downhill, positive (resisting) uphill. |
-| Rolling      | `F_rolling = Crr · m · g · cos θ` | Resistance at the contact patch. `Crr` depends on the surface (0.004 asphalt, 0.008 gravel, 0.012 mud, etc., from the `SURFACE_CRR` dictionary). The `cos θ` factor projects weight onto the normal of the road, which matters on steep gradients. |
-| Aerodynamic  | `F_aero = ½ · ρ · Cd · A · v_rel²` | The standard drag equation with `ρ = 1.225 kg/m³` (sea-level air), `Cd = 0.9`, `A = 0.4 m²` (an upright cyclist). `v_rel` is the bike speed minus the wind component along the direction of travel. |
+### Modelling limitations
 
-A few engineering details are worth recording. `φ` is the angle between the direction of travel (the chunk's bearing) and the direction the wind is blowing **towards**. Weather APIs report where wind comes **from**, so the wind direction is flipped by 180° before computing `φ`. The angle difference is normalized to the range `−180..180` with `(diff + 180) % 360 − 180`, which keeps the sign meaningful and the magnitude comparable.
+- **Constant speed.** The rider's speed is one fixed input. Acceleration, braking, junctions, traffic
+  lights and rest stops are not modelled.
+- **Downhill is free coasting.** Pedal force is `max(total force, 0)`: a downhill chunk costs zero
+  energy, and braking losses and a maximum safe speed are ignored.
+- **Mechanical work only.** Results are work done against resistive forces. Drivetrain efficiency and
+  the rider's metabolic (food) energy are not included.
+- **Fixed aerodynamic parameters.** `Cd = 0.9`, frontal area `A = 0.4 m²` and air density
+  `ρ = 1.225 kg/m³` (sea-level standard atmosphere) are constants. Drafting, rider position, altitude
+  and temperature are not modelled.
+- **Approximate rolling-resistance values.** The surface coefficients are textbook-style estimates;
+  in reality they depend on tyre, pressure and surface condition. They have not been calibrated.
+- **No validation against real rides.** The model has not been compared with measured power-meter
+  data, so absolute numbers are estimates. Relative comparisons (headwind against tailwind, flat
+  against hilly) are the reliable output.
 
-The pedaling force is `max(total, 0)`. Coasting downhill costs no energy, and braking is ignored because a commuter cyclist rarely brakes for long enough to matter at the chunk scale. Energy is `E = F · length`, time is `t = length / speed`, and power is `P = E / t` (joules per second = watts). The total trip energy is the sum of chunk energies; the total time is the sum of chunk times.
+### Data limitations
 
-The route is split into roughly 500 m chunks for two engineering reasons. First, the elevation data has roughly 90 m horizontal resolution, so smaller chunks would make the gradient noisy. Second, the wind is sampled once every 5 km (because weather models are coarser than that). A chunk much smaller than about 500 m would be assigned wind from a block that has no real relationship to the road surface the rider is on.
+- **Wind is a snapshot.** It uses the *current* value at the moment of analysis, not the forecast for
+  a later departure time. It is sampled every 5 km, uses the 10 m wind height, and ignores gusts and
+  shelter from buildings and trees.
+- **Elevation resolution is about 90 m**, so short steep ramps, bridges and underpasses are smoothed.
+  The last chunk of a route can be shorter than 500 m, and its gradient is then noisier.
+- **Surface is not known from the map data.** The whole route uses one user-chosen surface, refined
+  only by local reports.
+- **Local reports are simple.** A report affects a chunk if it lies within 300 m of the chunk's
+  *start point*. Reports are not moderated or verified, and they live in one local database (no
+  sharing between users).
+- **Only one route is analysed.** Comparison of alternative routes (planned for Day 5) was left out
+  deliberately to keep the scope achievable.
 
-The haversine formula gives the great-circle distance between two `(lat, lon)` pairs in meters, and a separate `bearing()` function returns the initial compass bearing in degrees. Both feed `build_chunks()`.
+> [!WARNING]
+> **Routing profile must be verified.** The application requests the `bicycle` profile from the public
+> OSRM demo server. That server's profile support has changed over time, and older documentation says
+> it served only car routing. Check it yourself with this command, which prints the route distance for
+> both profiles:
+>
+> ```bash
+> for p in bicycle driving; do curl -s "https://router.project-osrm.org/route/v1/$p/80.2707,13.0827;79.9757,12.6819?overview=false" | grep -o '"distance":[0-9.]*' | head -1; done
+> ```
+>
+> If both numbers are identical, the server ignored the profile and returned a car route. In that case
+> use a routing server that offers a real bicycle profile, or self-host OSRM with the bicycle profile.
 
----
+### Service and licence limitations
 
-## 6. Database Schema
+- **Free public services can limit or fail.** The OSRM demo, Open-Meteo, OpenTopoData, Photon and
+  Nominatim have rate limits, no uptime guarantee and non-commercial terms. Errors are reported
+  clearly and results are cached, but a self-hosted stack would remove the dependency.
+- **Attribution.** Open-Meteo data is licensed CC BY 4.0 and OpenStreetMap data under ODbL; both ask
+  for visible credit. The GUI does not display these credits yet.
 
-`data/cycloroute.db` is SQLite. Tables in active use today:
+### Software limitations
 
-| Table          | Columns                                                                 | Purpose |
-|----------------|-------------------------------------------------------------------------|---------|
-| `routes`       | `id, name, start_point, end_point`                                     | One row per analysis run; `id` is referenced by `segment_logs`. |
-| `segment_logs` | `id, route_id, chunk_index, length, gradient, surface, wind_speed, wind_direction, rider_mass, v_bike, force_gravity, force_rolling, force_aero, power, time_s, logged_at` | One row per chunk per run; all chunks of one run share `logged_at`, grouping them into a run. Future ML dataset. |
-| `local_reports`| `id, label, lat, lon, surface, note, reported_at, is_active`           | User-reported surface changes. Resolved reports keep `is_active = 0`, never deleted. |
+- No map view (results are a table and summary cards), English interface only, no installer (the
+  project is run with `uv`).
+- Developed and tested on **openSUSE Tumbleweed only**. The Debian-based and Fedora-based commands are
+  untested by the author, and Windows and macOS were not tried.
+- Three tables from the original Day 1 design (`segments`, `conditions`, `local_knowledge`) remain in
+  the schema with working functions, but the current interface does not write to them.
+- `numpy` and `pandas` are declared dependencies from the original plan but are **not imported** by the
+  current code. All numerical work uses Python's `math` module.
 
-Legacy tables from the Day 1 design (`segments`, `conditions`, `local_knowledge`) are kept in the schema with working insert and read functions. The current GUI flow writes only to the three above. All queries use `?` placeholders (parameterized), never f-strings, to prevent SQL injection. `INTEGER PRIMARY KEY` auto-increments, and `cursor.lastrowid` returns the new id after an insert. `executemany` with a single connection and a single commit gives the all-or-nothing insert behavior that the data logger needs.
+### Future work
 
----
+Wind forecast for the departure time · surface data from OpenStreetMap tags · a map widget with the
+route coloured by gradient or power · an acceleration and braking model · calibration against
+power-meter data · a predictive model trained on `segment_logs` · shared local reports · packaging as an
+installable application.
 
-## 7. Software Used
-
-**Editor and tooling.** JetBrains Toolbox manages the PyCharm and DataGrip installations. It is downloaded as an AppImage from jetbrains.com and is not packaged by any Linux distribution. PyCharm is used for all source code. DataGrip is used to run SQL against `data/cycloroute.db` (an SQLite data source pointing at the file). Both are updated by JetBrains Toolbox, independently of the OS.
-
-**Language and environment manager.** The project runs on Python 3.13+ managed by `uv`, the Astral package manager. `uv` creates and owns the `.venv` directory; the system Python is not used at runtime. The lockfile `uv.lock` makes installs reproducible across machines and across reinstallations.
-
-**Python packages (from `pyproject.toml`).**
-
-| Package   | Version   | Purpose |
-|-----------|-----------|---------|
-| `numpy`   | `>=2.5.4` | Array math used in vector and matrix operations in `physics.py` and `analysis.py`. |
-| `pandas`  | `>=3.0.6` | Tabular data handling for chunk summaries and the GUI table model. |
-| `pyside6` | `>=6.12.0`| Qt 6 bindings for Python; provides the window, the tabs, the table view, and the `QThread` worker that runs network calls off the UI thread. |
-| `requests`| `>=2.34.2`| HTTP client for all four public APIs (Photon, OSRM, Open-Meteo, OpenTopoData). |
-
-`sqlite3` is part of Python's standard library and is not listed as a dependency. `unittest` is used for the test suite and is also in the standard library.
-
-**System libraries.** PySide6's `xcb` Qt platform plugin needs `libxcb-cursor0` on Linux. Without it the app fails to start with "Could not load the Qt platform plugin xcb". On openSUSE Tumbleweed the package is named `libxcb-cursor0`.
-
----
-
-## 8. Day-by-Day Plan
-
-The project followed a ten-day mentored plan. All ten days are complete.
-
-| Day | Work done |
-|-----|-----------|
-| 0   | Project setup: PyCharm project with `uv`, four module files (`main.py`, `physics.py`, `api_handler.py`, `database.py`), system `-devel` packages installed, first git commit. |
-| 1   | Database schema design in plain words, then `create_tables()` in `database.py`. Environmental data is a timestamped snapshot, not live. |
-| 2   | SQLite insert and read functions in `database.py` using `?` parameterized queries, `cursor.lastrowid`, `executemany`. Bug: stray module-level inserts ran on every import and duplicated route rows. |
-| 3   | Physics engine in `physics.py`: gravitational, rolling, aerodynamic, plus `haversine_distance` and `bearing`. Bug: wind "blowing FROM" must be flipped 180° before comparing with bearing (caught by a wrong test: 26.68 N instead of 5.51 N). |
-| 4   | API handler in `api_handler.py`: Open-Meteo for wind (multi-location), Photon for geocoding (returns candidates), OSRM for routing (bicycle profile), Open-Meteo for elevation in batches of 100, with OpenTopoData fallback. Consistent return shapes, separate `try/except` for connection errors and `status_code != 200`. |
-| 5   | Route analysis in `analysis.py`: `build_segment`, `build_chunks` (~500 m), `analyze_chunk`. Route thinned to every 3rd point. Cache in `data/route_cache.json`. Test route Salem Junction to Namakkal: 82 chunks, 553–589 kJ, 143 min at 85 kg and 6 m/s. |
-| 6   | Data logger: `segment_logs` table; `insert_segment_logs(rows)` uses `executemany` with one connection, one commit (all-or-nothing). Verified in DataGrip: 82 rows, one route_id, one logged_at. |
-| 7   | Empty PySide6 window opens, then layout piece by piece: Analysis tab with start/destination fields, candidate dropdowns, default-surface / rider-mass / speed inputs, Analyze button. |
-| 8   | Local reports tab (search a place, choose surface, add note, resolve/reactivate), summary cards, per-chunk table view. Background `QThread` Worker so network calls do not freeze the window. |
-| 9   | Wiring: GUI buttons call `analysis.analyze_route`, results write to `segment_logs` and populate the table. Local reports override surface within 300 m. Error messages from `ApiError` propagate to the GUI. |
-| 10  | Testing, debugging, polish. 40 offline unit tests in `tests/` (network mocked, temporary database, headless GUI). Code cleanup, this synopsis, final commit. |
-
----
-
-## 9. Bugs and Lessons Learned
-
-A few mistakes are worth recording because they were the most instructive moments of the project.
-
-The first was a module-level side effect. Stray `insert_route(...)` calls left at the top of `database.py` ran on every import, so simply importing the module in a console created seven duplicate route rows. The fix was to move all such calls behind `if __name__ == "__main__":` or inside functions. The lesson: top-level code runs on import, and Python caches imports per console session, so the console must be restarted after editing a module.
-
-The second was the wind direction convention. The first physics test returned a gravity-like force of 26.68 N for what should have been a near-zero-wind chunk, instead of the expected 5.51 N. The cause was that weather APIs report the direction wind is blowing **from**, while the formula needs the direction it is blowing **towards**. Flipping by 180° fixed both the test and the real runs.
-
-The third was an elevation response of 639 points for 775 requested — the API silently dropped points it could not resolve. The fix was to key the returned elevations by `(lat, lon)` tuples in a dict and look them up, rather than assume a 1:1 list correspondence.
-
-The fourth was HTTP 429 (rate limit) from Open-Meteo when a long route requested elevation for every route point. Three fixes together resolved this: thin the route to every 3rd point, request elevation only at chunk boundaries (roughly one point per 500 m), and batch the request in groups of 100. A 40 km route went from roughly 340 API calls to roughly 90. The cache in `data/route_cache.json` removes all elevation calls on a re-run of the same route.
-
-The fifth was a parameter named `bearing` shadowing the `bearing()` function inside the same module. Renaming the parameter fixed it and made the code readable. The general lesson: `CREATE TABLE IF NOT EXISTS` does not alter an existing table; to add a column to a table that already exists, drop it first when adding a column.
+<p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
 
-## 10. Limitations and Future Work
+<a id="s5"></a>
 
-- **Wind is the current value** at the moment of the analysis. A trip planned for a later departure would need the Open-Meteo hourly forecast for that time; the current code does not fetch it.
-- **Surface is chosen by the user** as a default for the whole route and refined only by local reports. OSRM and Photon do not supply surface data; OpenStreetMap surface tags could be queried in a future version.
-- **Elevation resolution is about 90 m**, which is why the route is cut into roughly 500 m chunks; smaller chunks would be noisy.
-- **Public free APIs** (OSRM demo, Open-Meteo, OpenTopoData, Photon) can rate-limit or be unavailable. Self-hosting OSRM and OpenTopoData would remove the limits.
-- **Wind is sampled every 5 km**, so wind that changes sharply within a block is smoothed out.
-- **Comparison of alternative routes** was left out on purpose to keep the scope achievable.
-- **No map view yet.** A map widget with the route colored by gradient or power would be the main visual improvement.
-- **Predictive modeling on `segment_logs`** is the natural next step. The physics model stays the deterministic core, and the ML layer is only the Day 6 data-logging hook that future work will train on.
+## 5 · 🧰 Software used
+
+### 5.1 Development tools
+
+| Tool | Role in this project |
+|---|---|
+| 🐧 **openSUSE Tumbleweed** (GNOME) | Operating system the project was developed and run on. |
+| ⚡ **uv** (Astral) | Project and package manager: creates the `.venv`, installs exact versions from `uv.lock`, runs the program (`uv sync`, `uv run`). Chosen over `virtualenv` and Poetry because it needs fewer concepts. |
+| 🧩 **JetBrains Toolbox App** | Installs and updates the JetBrains IDEs below. |
+| 🐍 **PyCharm** (JetBrains) | Main editor for the Python code: debugging, running tests, interpreter management. |
+| 🗄️ **DataGrip** (JetBrains) | Inspecting and querying the SQLite database `data/cycloroute.db` with SQL. |
+| 🌿 **Git** | Version control. The database and the cache are excluded through `.gitignore`. |
+| 🔤 **Python 3.14** | Programming language. Managed by `uv`; the project requires 3.13 or newer. |
+
+### 5.2 Python packages (versions pinned in `uv.lock`)
+
+**Direct dependencies**, declared in `pyproject.toml`:
+
+| Package | Version | Purpose | Imported by the code? |
+|---|---|---|---|
+| `PySide6` | 6.12.0 | Qt 6 bindings: windows, tabs, tables, threads, signals | ✅ Yes (`gui.py`, `main.py`) |
+| `requests` | 2.34.2 | HTTP client for all web services | ✅ Yes (`api_handler.py`) |
+| `numpy` | 2.5.4 | Numerical arrays (planned for vector mathematics) | ❌ **No**, declared only |
+| `pandas` | 3.0.6 | Tabular data (planned for data organisation) | ❌ **No**, declared only |
+
+**Installed automatically** as dependencies of the packages above:
+
+| Package | Version | Needed by / purpose |
+|---|---|---|
+| `shiboken6` | 6.12.0 | PySide6: binds C++ Qt classes to Python |
+| `pyside6-essentials` | 6.12.0 | PySide6: core Qt modules (Core, Gui, Widgets) |
+| `pyside6-addons` | 6.12.0 | PySide6: additional Qt modules |
+| `pyside6-pdf` | 6.12.0.140 | Part of the PySide6 installation, unused here |
+| `pyside6-webengine` | 6.12.0.140 | Part of the PySide6 installation, unused here |
+| `urllib3` | 2.8.0 | `requests`: low-level HTTP connections |
+| `certifi` | 2026.7.22 | `requests`: trusted HTTPS certificate authorities |
+| `charset-normalizer` | 3.5.2 | `requests`: detects the text encoding of responses |
+| `idna` | 3.20 | `requests`: international domain names |
+| `python-dateutil` | 2.9.0.post0 | `pandas`: date handling |
+| `six` | 1.17.0 | `python-dateutil`: Python 2/3 compatibility helpers |
+| `tzdata` | 2026.5 | `pandas`: time-zone database |
+
+**Python standard library modules used:** `sqlite3` (database), `math` (trigonometry and physics
+formulas), `json` (route cache), `os` and `pathlib` (file paths), `time` (pauses between API calls),
+`datetime` (timestamps), `typing` (type hints), `sys` (application start), and for the tests
+`unittest`, `unittest.mock` and `tempfile`.
+
+### 5.3 External web services and data
+
+| Service | Used for | Notes |
+|---|---|---|
+| 🔎 **Photon** (Komoot) | Typo-tolerant place search in the GUI | Returns candidates for a dropdown |
+| 🔎 **Nominatim** (OpenStreetMap) | Alternative geocoder used by the command-line test (`analysis.main`) | Needs a User-Agent and about 1 request per second |
+| 🧭 **OSRM** public demo server | Cycling route geometry (GeoJSON) | `bicycle` profile requested; see the warning in Section 4 |
+| 🌬️ **Open-Meteo** forecast API | Current wind speed and direction (m/s) | Free tier, non-commercial, CC BY 4.0 |
+| ⛰️ **Open-Meteo** elevation API | Elevation (first provider) | Counts each coordinate as one call |
+| ⛰️ **OpenTopoData** (SRTM 90 m) | Elevation fail-over provider | 100 points per request, 1 request per second, 1,000 per day |
+| 🗺️ **OpenStreetMap** data | Road network and place names | © OpenStreetMap contributors, ODbL |
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
 
-## 11. Bibliography
+<a id="s6"></a>
 
-[1] Astral. *uv: an extremely fast Python package and project manager.* [Online]. Available: https://docs.astral.sh/uv/
+## 6 · 🔬 Physics, mathematics and engineering concepts
 
-[2] Python Software Foundation. *sqlite3 — DB-API 2.0 interface for SQLite databases.* [Online]. Available: https://docs.python.org/3/library/sqlite3.html
+### 6.1 Physics of cycling
 
-[3] The Qt Company. *PySide6 documentation.* [Online]. Available: https://doc.qt.io/qtforpython-6/
+For a rider plus bicycle of mass *m* on a road of gradient angle θ, three forces oppose motion:
 
-[4] Open-Meteo. *Open-Meteo API reference.* [Online]. Available: https://open-meteo.com/en/docs
+| Force | Formula | Meaning |
+|---|---|---|
+| ⛰️ Gravitational resistance | *F*<sub>g</sub> = *m g* sin θ | Component of weight along the slope. Positive uphill, negative downhill. |
+| 🛞 Rolling resistance | *F*<sub>r</sub> = *C*<sub>rr</sub> *m g* cos θ | Tyre and surface friction. *C*<sub>rr</sub> depends on the surface (asphalt 0.004 up to sand 0.030). |
+| 💨 Aerodynamic drag | *F*<sub>a</sub> = ½ ρ *C*<sub>d</sub> *A* *v*<sub>rel</sub>² | Air resistance, with ρ = 1.225 kg/m³, *C*<sub>d</sub> = 0.9, *A* = 0.4 m². |
 
-[5] OpenTopoData. *OpenTopoData API.* [Online]. Available: https://www.opentopodata.org/
+with *g* = 9.81 m/s² and θ = arctan(gradient % / 100).
 
-[6] Project OSRM. *OSRM API v5.* [Online]. Available: http://project-osrm.org/docs/v5.24.0/api/
+| Concept | How it is used |
+|---|---|
+| **Newton's laws, force balance** | At constant speed the rider's pedal force equals the sum of the resistive forces. |
+| **Inclined plane** | Splitting weight into components along and perpendicular to the slope gives the sin θ and cos θ terms. |
+| **Rolling resistance coefficient** | A dimensionless ratio of rolling force to normal force. |
+| **Quadratic aerodynamic drag** | Drag grows with the square of the speed *relative to the air*. A headwind raises the cost sharply; a tailwind lowers it by less than the same speed change would suggest. |
+| **Relative velocity** | *v*<sub>rel</sub> = *v*<sub>bike</sub> − *v*<sub>wind along travel</sub>. |
+| **Reference frames for wind** | Weather services report where the wind blows **from**. It is turned by 180° to get where it blows **towards** before comparing with the direction of travel. A wrong test result (26.68 N instead of 5.51 N) exposed this mistake during development. |
+| **Work, energy, power** | Energy = force × distance (*W* = *F d*); time = length / speed; power = energy / time. Unit analysis confirms them: J = N·m, W = J/s. |
+| **Standard atmosphere** | The air density 1.225 kg/m³ is the sea-level value of the ISA model. |
+| **Coasting assumption** | A negative total force (downhill) is clamped to zero pedalling energy. |
 
-[7] Komoot. *Photon geocoder.* [Online]. Available: https://github.com/komoot/photon
+### 6.2 Mathematics and geometry
 
-[8] J. C. Martin, D. L. Milliken, J. E. Cobb, K. L. McFadden, and A. R. Coggan, "Validation of a mathematical model for road cycling power," in *Engineering of Sport*, 1998, pp. 305–311.
+| Concept | How it is used |
+|---|---|
+| **Trigonometry in radians** | `atan`, `sin`, `cos`, `atan2`; degree–radian conversion. |
+| **Vector projection (dot-product idea)** | The wind vector is projected onto the direction of travel with cos φ, where φ is the angle between them. A crosswind (φ = 90°) contributes nothing. |
+| **Modular arithmetic for angles** | `(diff + 180) % 360 − 180` wraps any compass difference into −180° … 180°, so 350° and 10° are 20° apart, not 340°. |
+| **Great-circle distance (haversine)** | Distance between two latitude/longitude points on a sphere of radius 6,371 km. |
+| **Initial bearing (forward azimuth)** | Compass angle 0° to 360° from one point to the next. |
+| **Gradient as rise over run** | Percent slope, and its conversion to an angle. |
+| **Discretisation and summation** | The route is approximated by chunks of about 500 m; total energy, time and distance are sums over chunks. |
+| **Resolution and sampling** | Elevation data of about 90 m resolution cannot resolve small segments, so chunks are longer than the data resolution. |
+| **Coordinate conventions** | WGS84 latitude/longitude; GeoJSON stores points as [longitude, latitude], the reverse of the usual spoken order. |
 
-[9] F. Grappe, R. Candau, B. Barbier, J. D. Rouillon, "Muscular activity and aerodynamic drag in cycling," *Medicine & Science in Sports & Exercise*, 1997.
+### 6.3 Geospatial concepts
 
-[10] V. E. Battista, D. S. Sumner, and R. C. Patten, "Aerodynamics and rolling resistance of human-powered vehicles," *Human Power*, vol. 10, no. 3, 1991.
+- **Geocoding** (place name to coordinates) with candidate lists, so the user chooses the intended place.
+- **Routing on a road graph.** A routing engine (OSRM) finds the best path through the OpenStreetMap
+  road network and returns its geometry.
+- **Digital elevation model (DEM)** and the SRTM mission as the source of terrain heights.
 
-[11] JetBrains s.r.o. *JetBrains Toolbox.* [Online]. Available: https://www.jetbrains.com/toolbox-app/
+### 6.4 Database concepts
 
-[12] openSUSE Project. *openSUSE Tumbleweed.* [Online]. Available: https://en.opensuse.org/Portal:Tumbleweed
+- **Relational model** with primary keys, foreign keys and `NOT NULL` constraints.
+- **Parameterised queries** (`?` placeholders, never string formatting) to prevent SQL injection.
+- **Transactions and atomicity.** `executemany` inside one connection and one commit means a run is
+  logged completely or not at all.
+- **Soft delete.** Resolved local reports are marked `is_active = 0` instead of being deleted.
+- **Run grouping.** One shared timestamp per analysis run groups its rows.
+- **Dataset design for machine learning.** `segment_logs` stores inputs and outputs side by side, one
+  row per chunk per run.
+- **Schema evolution.** `CREATE TABLE IF NOT EXISTS` does not change an existing table; a column added
+  later needs `ALTER TABLE` or a fresh table.
+
+### 6.5 Software engineering concepts
+
+- **Modular design and separation of concerns**, with one job per module and a one-way dependency
+  direction. Importing a module has no side effects; setup happens in `main.py`.
+- **Web APIs and HTTP.** GET requests, query parameters, JSON as nested dictionaries and lists, status
+  codes (200 and 429), timeouts and User-Agent headers.
+- **Error handling.** `try`/`except` for network failures plus a separate status-code check, because a
+  "successful" connection can still carry an error response. A custom `ApiError` carries a
+  user-readable message from the lowest level to the dialog box.
+- **Caching** of route and elevation data to avoid repeated calls.
+- **Rate limiting, call budgeting and fail-over redundancy** between two providers, with a rule
+  against mixing data sources inside one route.
+- **Event-driven GUI programming.** Widgets, layouts, signals and slots, and a stylesheet for appearance.
+- **Concurrency.** A `QThread` worker runs slow network calls so the GUI thread stays responsive.
+  Results return through signals, because widgets must only be touched from the GUI thread.
+- **Automated testing.** Unit tests, mocking of network calls, a temporary database per test, and a
+  headless (offscreen) GUI test.
+- **Reproducible environments.** A virtual environment and a lock file (`uv.lock`) pin every package version.
+- **Version control.** Generated data (database, cache) is kept out of Git.
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
 
-## 12. Where This Project Was Created and How to Replicate It
+<a id="s7"></a>
 
-This project was built and tested entirely on **openSUSE Tumbleweed**. The environment was set up as follows. Everything below assumes a fresh Tumbleweed install with the default KDE or GNOME desktop, an active internet connection, and `sudo` rights. The package names below are the Tumbleweed names — they are not the same on Fedora, Ubuntu, Debian, or Arch, and that matters.
+## 7 · 🗂️ Project structure and database
 
-**System Python and build tools.** Although `uv` manages its own Python interpreter for the project, the system still needs a working C compiler, Python headers, and a few `-devel` packages so that `uv` can build source distributions when a wheel is not available. On Tumbleweed the right way is to install the `patterns-devel-base-devel_basis` pattern (a meta-package that pulls in `gcc`, `gcc-c++`, `make`, `glibc-devel`, and the other usual build tools), plus `python313-devel` for the Python headers, `libopenssl-devel` for SSL bindings, `zlib-devel` for the compression library, `libffi-devel` for the foreign-function interface used by some Python packages, and `libxcb-cursor0`. The last one is the runtime dependency for PySide6's Qt `xcb` platform plugin, without which the window fails to open.
+```
+Cycloroute/
+├── main.py         starts the app, creates the database tables, shows the window
+├── gui.py          PySide6 window: Analysis tab, Local reports tab, background Worker thread
+├── analysis.py     builds chunks and runs the whole pipeline (analyse_route)
+├── physics.py      force and geometry calculations, no input/output
+├── api_handler.py  all network calls (wind, geocoding, routing, elevation) and ApiError
+├── database.py     all SQLite reads and writes
+├── tests/          40 offline unit tests (physics, pipeline, API failures, database, GUI)
+├── docs/           screenshot used in this README
+├── data/           cycloroute.db and route_cache.json are created here at run time
+└── pyproject.toml, uv.lock, README.md
+```
 
-A single command covers the system side:
+**Database `data/cycloroute.db` (SQLite).** Tables written by the current application:
+
+| Table | Columns |
+|---|---|
+| `local_reports` | id, label, lat, lon, surface, note, reported_at, is_active |
+| `routes` | id, name, start_point, end_point (one row per analysis run) |
+| `segment_logs` | id, route_id, chunk_index, length, gradient, surface, wind_speed, wind_direction, rider_mass, v_bike, force_gravity, force_rolling, force_aero, power, time_s, logged_at |
+
+Tables from the original design that are kept with their functions but not written by the current
+interface: `segments`, `conditions`, `local_knowledge`.
+
+**Using the application.** In the **Analysis** tab, type a start place, press Enter and choose it from
+the list; do the same for the destination; choose the default surface, rider mass and speed, then press
+*Analyse route*. Distance, energy and time appear above a per-chunk table. In the **Local reports** tab,
+search a place, choose its surface, add a note and press *Add report*; select a report and use
+*Resolve / reactivate* when the problem is gone or returns.
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
+
+---
+
+<a id="s8"></a>
+
+## 8 · 📚 Bibliography
+
+**Cycling physics and models**
+
+1. Wilson, D. G. (with Papadopoulos, J.) (2004). *Bicycling Science* (3rd ed.). MIT Press.
+2. Martin, J. C., Milliken, D. L., Cobb, J. E., McFadden, K. L., & Coggan, A. R. (1998). Validation of
+   a mathematical model for road cycling power. *Journal of Applied Biomechanics, 14*(3), 276–291.
+3. International Organization for Standardization. (1975). *ISO 2533:1975 Standard Atmosphere*. ISO.
+
+**Mathematics and geodesy**
+
+4. Sinnott, R. W. (1984). Virtues of the haversine. *Sky and Telescope, 68*(2), 159.
+5. Veness, C. *Calculate distance, bearing and more between latitude/longitude points*. Movable Type
+   Scripts. https://www.movable-type.co.uk/scripts/latlong.html
+6. Strang, G. (2016). *Introduction to Linear Algebra* (5th ed.). Wellesley-Cambridge Press. (vector
+   projection)
+
+**Geospatial data and services**
+
+7. Luxen, D., & Vetter, C. (2011). Real-time routing with OpenStreetMap data. *Proceedings of the 19th
+   ACM SIGSPATIAL International Conference on Advances in Geographic Information Systems*, 513–516.
+   https://doi.org/10.1145/2093973.2094062
+8. Project OSRM. *Demo server* (usage policy and profiles).
+   https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server
+9. Farr, T. G., et al. (2007). The Shuttle Radar Topography Mission. *Reviews of Geophysics, 45*(2),
+   RG2004. https://doi.org/10.1029/2005RG000183
+10. Zippenfenig, P. (2023). *Open-Meteo.com Weather API* [Computer software]. Zenodo.
+    https://doi.org/10.5281/zenodo.7970649 (terms and rate limits: https://open-meteo.com/en/pricing)
+11. Open Topo Data. *Public API and datasets*. https://www.opentopodata.org
+12. OpenStreetMap contributors. *OpenStreetMap*, licensed under the Open Database Licence (ODbL).
+    https://www.openstreetmap.org/copyright
+13. Nominatim documentation. https://nominatim.org ; Photon geocoder, Komoot. https://photon.komoot.io
+
+**Software, libraries and tools**
+
+14. Python Software Foundation. *Python 3 documentation* (`sqlite3`, `math`, `json`, `pathlib`,
+    `unittest`, `unittest.mock`). https://docs.python.org/3/
+15. Owens, M., & Allen, G. (2010). *The Definitive Guide to SQLite* (2nd ed.). Apress. Also: SQLite
+    documentation, https://www.sqlite.org/docs.html
+16. The Qt Company. *Qt for Python (PySide6) documentation*. https://doc.qt.io/qtforpython-6/ ; *Threads
+    and QObjects*, https://doc.qt.io/qt-6/threads-qobject.html
+17. Reitz, K., et al. *Requests: HTTP for Humans*. https://requests.readthedocs.io
+18. Harris, C. R., et al. (2020). Array programming with NumPy. *Nature, 585*, 357–362.
+    https://doi.org/10.1038/s41586-020-2649-2
+19. McKinney, W. (2010). Data structures for statistical computing in Python. *Proceedings of the 9th
+    Python in Science Conference*, 56–61. https://doi.org/10.25080/Majora-92bf1922-00a
+20. Astral. *uv documentation*. https://docs.astral.sh/uv/
+21. JetBrains. *PyCharm, DataGrip and Toolbox App documentation*. https://www.jetbrains.com/help/
+22. openSUSE Project. *openSUSE Tumbleweed* and software search. https://en.opensuse.org/Portal:Tumbleweed ;
+    https://software.opensuse.org
+23. Debian Project and Ubuntu: package search, https://packages.debian.org and https://packages.ubuntu.com ;
+    Fedora Project: package documentation, https://docs.fedoraproject.org
+
+**Software engineering**
+
+24. Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules.
+    *Communications of the ACM, 15*(12), 1053–1058.
+25. Fielding, R. T. (2000). *Architectural styles and the design of network-based software architectures*
+    (Doctoral dissertation, University of California, Irvine). (REST and web APIs)
+
+<p align="right"><a href="#top">⬆ back to top</a></p>
+
+---
+
+<a id="s9"></a>
+
+## 9 · 🖥️ Where this project was created and how to replicate it
+
+### 9.1 Where it was created
+
+| | |
+|---|---|
+| **Operating system** | openSUSE Tumbleweed with the GNOME desktop |
+| **Editors** | PyCharm for the code and DataGrip for SQL on the database, both installed through the JetBrains Toolbox App |
+| **Python environment** | A `.venv` created and managed by `uv` from `pyproject.toml` and `uv.lock` |
+| **Project folder** | `~/PycharmProjects/Cycloroute` (note the capital C) |
+| **Method** | A 10-day mentored plan: setup and schema, SQLite, physics, APIs, route analysis, data logger, GUI, integration, testing and polish, with every module explained line by line |
+
+> [!WARNING]
+> **Read this before copying any command.**
+>
+> - Only **openSUSE Tumbleweed** was used to develop and test this project. The **Debian-based** and
+>   **Fedora-based** commands below use those distributions' documented package names but have **not
+>   been tested by the author**.
+> - **Package names and package managers differ between distributions** (`zypper`, `apt`, `dnf`).
+>   Never run a command written for another family. If a package is "not found" on your release, search
+>   your own repositories (`zypper search`, `apt search`, `dnf search`) instead of guessing.
+> - **Tumbleweed is a rolling release**, so its package versions change continuously.
+> - The *Python* package versions are identical on every system, because `uv.lock` pins them. Only the
+>   operating-system layer (Steps 1 and 2) differs.
+> - Never run a command you do not understand with `sudo`. Each block below explains what it does.
+
+### 9.2 Cheat sheet: the same job on three distribution families
+
+| Job | 🟢 openSUSE Tumbleweed | 🔴 Debian-based (Debian, Ubuntu, Mint) | 🔵 Fedora-based |
+|---|---|---|---|
+| Package manager | `zypper` | `apt` | `dnf` |
+| Update the system | `sudo zypper refresh` then `sudo zypper dup` | `sudo apt update` then `sudo apt upgrade` | `sudo dnf upgrade --refresh` |
+| Git and unzip | `git unzip` | `git unzip` | `git unzip` |
+| Qt window library | `libxcb-cursor0` | `libxcb-cursor0` | `xcb-util-cursor` |
+| FUSE 2 (JetBrains Toolbox) | `libfuse2` | `libfuse2` (Ubuntu 22.04) · `libfuse2t64` (Ubuntu 24.04 and newer) | `fuse fuse-libs` |
+| Install `uv` | `sudo zypper install uv` | Astral installer (`curl`) | `sudo dnf install uv` |
+
+### Step 1 · Prepare the operating system (choose **one** of the three)
+
+<details open>
+<summary><b>🟢 openSUSE Tumbleweed</b> (tested)</summary>
+
+<br>
 
 ```bash
-sudo zypper refresh && sudo zypper install -t pattern devel_basis && sudo zypper install python313-devel libopenssl-devel zlib-devel libffi-devel libxcb-cursor0 git curl
+# 1. Refresh the repositories and upgrade the whole system.
+#    Tumbleweed uses a distribution upgrade ("dup"). Reboot afterwards if a new kernel was installed.
+sudo zypper refresh
+sudo zypper dup
+
+# 2. Install: git (version control), unzip (open the project archive),
+#    libxcb-cursor0 (library that Qt inside PySide6 needs for its X11 window plugin),
+#    libfuse2 (FUSE 2, required by the JetBrains Toolbox AppImage).
+sudo zypper install git unzip libxcb-cursor0 libfuse2
+
+# 3. Install uv from the openSUSE repository and check it works.
+sudo zypper install uv
+uv --version
 ```
 
-**JetBrains Toolbox.** Toolbox is not packaged in the official Tumbleweed repositories; it is distributed as an AppImage by JetBrains. Download the AppImage from the JetBrains website, make it executable with `chmod +x jetbrains-toolbox-*.AppImage`, and run it. From inside the Toolbox UI, install PyCharm and DataGrip. They land under `~/.local/share/JetBrains/Toolbox/apps/`, and the Toolbox handles updates from then on; you never need `zypper` for them.
+If `zypper` cannot find a package, look for the exact name with `zypper search <word>`, for example
+`zypper search fuse`.
 
-**uv.** Astral does not package `uv` for openSUSE; it is installed from Astral's own installer, which works on any Linux. The installer is fetched with `curl` and piped to `sh`, and it places the `uv` binary under `~/.local/bin/`, which is already on `PATH` in a default Tumbleweed shell. Verify with `uv --version`.
+</details>
 
-**Fetching the project.** Clone the repository into `~/PycharmProjects/Cycloroute` — the capital `C` is intentional and matches the project name in `pyproject.toml`. If you have the project as a zip, unzip it into the same path so that `pyproject.toml`, `uv.lock`, `main.py`, and the rest sit directly under `Cycloroute/`.
+<details>
+<summary><b>🔴 Debian-based: Debian, Ubuntu, Linux Mint, Pop!_OS</b> (commands provided, untested)</summary>
 
-**Creating the virtual environment.** Inside the project directory, run `uv sync`. This reads `pyproject.toml` and `uv.lock`, creates `.venv/` under the project root, and installs the exact pinned versions of `numpy`, `pandas`, `pyside6`, and `requests`. The system Python is not touched. To start the app, run `uv run main.py` from the project root.
+<br>
 
-**Pointing PyCharm at the venv.** Open the folder in PyCharm, then Settings → Python Interpreter → Existing interpreter → point at `.venv/bin/python` inside the project (the path PyCharm auto-detects after `uv sync`). Run `main.py` from the run configuration of your choice.
+```bash
+# 1. Refresh the package lists and upgrade installed packages.
+sudo apt update
+sudo apt upgrade
 
-**Pointing DataGrip at the database.** `data/cycloroute.db` does not exist until the first run, because `main.py` calls `create_tables()` at startup. So run the app once — opening and closing it is enough — then in DataGrip add a new SQLite data source pointing at `data/cycloroute.db`. Test the connection, and the tables are visible in the database explorer.
+# 2. Install: git, unzip, curl (needed to download the uv installer),
+#    libxcb-cursor0 (library that Qt inside PySide6 needs for its X11 window plugin).
+sudo apt install git unzip curl libxcb-cursor0
 
-**Running the tests.** `uv run python -m unittest discover -s tests -t .` runs all 40 tests. Network calls are mocked, the database is a temporary file, and the GUI is run headless, so the suite works fully offline.
+# 3. FUSE 2 for the JetBrains Toolbox AppImage. The package name depends on the release:
+sudo apt install libfuse2        # Ubuntu 22.04 and older releases
+sudo apt install libfuse2t64     # Ubuntu 24.04 and newer (the package was renamed)
+#    On Debian, run "apt search libfuse2" to see which of the two names your release uses.
 
----
+# 4. Install uv with Astral's official installer, then open a NEW terminal and check it.
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv --version
+```
 
-## 13. Warning — openSUSE Tumbleweed Only
+> [!CAUTION]
+> On Ubuntu 22.04 and newer, **never install the plain `fuse` package**. It can remove desktop
+> packages such as GNOME components. Use only the `libfuse2` or `libfuse2t64` library package shown above.
 
-Everything above — the `zypper` pattern name `devel_basis`, the package names `python313-devel`, `libopenssl-devel`, `libffi-devel`, `zlib-devel`, and `libxcb-cursor0`, the AppImage approach for JetBrains Toolbox, and the curl-installed `uv` — was written for **openSUSE Tumbleweed only**. The package names are different on other distributions, and using a wrong name will silently fail or install the wrong thing:
+The `curl … | sh` line downloads and runs Astral's installer. If you prefer to read it first, open
+`https://astral.sh/uv/install.sh` in a browser. The installer puts `uv` in `~/.local/bin`.
 
-- On **Fedora** the same libraries are `python3.13-devel`, `openssl-devel`, `libffi-devel`, and `xcb-util-cursor`; the build-tools pattern is `@development-tools`.
-- On **Ubuntu and Debian** they are `python3.13-dev`, `libssl-dev`, `libffi-dev`, and `libxcb-cursor0`; the build-tools meta-package is `build-essential`.
-- On **Arch** they are `python` (with `python-pip`), `openssl`, `libffi`, `zlib`, and `xcb-util-cursor`; build tools come with `base-devel`.
+</details>
 
-The commands for `uv`, `git`, JetBrains Toolbox, and the project itself are distro-agnostic. If you are not on openSUSE Tumbleweed, check your own distribution's package list, install the matching `-devel` or `-dev` packages, and verify that a small PySide6 program opens a window before proceeding. The `libxcb-cursor0` / `xcb-util-cursor` library is the single most common cause of a silent startup failure on Linux.
+<details>
+<summary><b>🔵 Fedora-based: Fedora Workstation, Fedora spins</b> (commands provided, untested)</summary>
+
+<br>
+
+```bash
+# 1. Refresh metadata and upgrade installed packages.
+sudo dnf upgrade --refresh
+
+# 2. Install: git, unzip,
+#    xcb-util-cursor (library that Qt inside PySide6 needs for its X11 window plugin),
+#    fuse and fuse-libs (FUSE 2, required by the JetBrains Toolbox AppImage).
+sudo dnf install git unzip xcb-util-cursor fuse fuse-libs
+
+#    If dnf cannot find a package, look up the exact name with: dnf search fuse
+
+# 3. Install uv from the Fedora repository and check it works.
+sudo dnf install uv
+uv --version
+
+# 4. Check that a Python 3.13 or newer exists (Fedora 42 and newer ship one).
+python3 --version
+```
+
+> [!NOTE]
+> Fedora's packaged `uv` is configured to prefer the **system Python** and **not to download Python
+> by itself**. If `python3 --version` shows something older than 3.13, install a managed Python
+> manually with `uv python install 3.14` before Step 4.
+
+> [!NOTE]
+> **Fedora Atomic editions** (Silverblue, Kinoite, COSMIC Atomic and similar) have an immutable system, so
+> `dnf install` does not apply to the host. Layer the packages with `rpm-ostree install git unzip
+> xcb-util-cursor fuse fuse-libs uv` and reboot, or work inside a Toolbx or Distrobox container. This
+> path is also untested.
+
+</details>
+
+### Step 2 · Install the JetBrains Toolbox App, PyCharm and DataGrip (same on every distribution)
+
+The Toolbox App is not in the distribution repositories. Download the Linux `.tar.gz` from the Toolbox App
+page on jetbrains.com into `~/Downloads`, then unpack and start it:
+
+```bash
+cd ~/Downloads
+tar -xzf jetbrains-toolbox-*.tar.gz
+cd jetbrains-toolbox-*/
+./jetbrains-toolbox
+```
+
+Sign in to your JetBrains account in the Toolbox App, then install **PyCharm** and **DataGrip** from it.
+Choose the editions that your licence allows. The Toolbox App is an AppImage; if it refuses to start with a
+message about FUSE, repeat the FUSE line from Step 1.
+
+### Step 3 · Get the project (same on every distribution)
+
+Unpack the archive into the PyCharm projects folder, which creates `~/PycharmProjects/Cycloroute`.
+(Alternatively clone your Git repository there.)
+
+```bash
+mkdir -p ~/PycharmProjects
+unzip ~/Downloads/Cycloroute.zip -d ~/PycharmProjects
+cd ~/PycharmProjects/Cycloroute
+```
+
+### Step 4 · Create the environment with the exact locked versions
+
+`--locked` makes `uv` stop with an error instead of silently changing versions if `uv.lock` and
+`pyproject.toml` disagree. Where `uv` is allowed to download Python, it fetches a suitable one (3.13 or
+newer) by itself.
+
+```bash
+uv sync --locked
+```
+
+### Step 5 · Run the tests, then the application
+
+```bash
+uv run python -m unittest discover -s tests -t .
+uv run main.py
+```
+
+All 40 tests should pass. The first run creates `data/cycloroute.db`. The first analysis of a new route
+needs internet access.
+
+### Step 6 · Connect PyCharm
+
+Open the folder `~/PycharmProjects/Cycloroute`. In *Settings → Project → Python Interpreter*, add an
+existing interpreter and choose `~/PycharmProjects/Cycloroute/.venv/bin/python`. Create a run
+configuration for `main.py`.
+
+### Step 7 · Connect DataGrip
+
+*New → Data Source → SQLite*, set the file to `~/PycharmProjects/Cycloroute/data/cycloroute.db` (it exists
+after the first run), and accept *Download missing driver files* when DataGrip offers it.
+
+### 9.3 Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Could not load the Qt platform plugin "xcb"` | Install the Qt window library from Step 1: `libxcb-cursor0` (openSUSE, Debian-based) or `xcb-util-cursor` (Fedora). |
+| Qt still names another missing library | Run `QT_DEBUG_PLUGINS=1 uv run main.py`, read which library it cannot load, and install the package that provides it with your own package manager. |
+| The window looks wrong under Wayland | Start with the X11 plugin: `QT_QPA_PLATFORM=xcb uv run main.py`. |
+| `uv: command not found` after installing | Open a new terminal, or check with `which uv`. On Debian-based systems the installer puts `uv` in `~/.local/bin`. |
+| uv reports that no suitable Python was found | Install one with `uv python install 3.14`, then repeat Step 4. |
+| JetBrains Toolbox does not start | Install FUSE 2 (Step 1) for your distribution family. |
+| `Elevation lookup failed … 429` | Both elevation providers are limiting you. The message names the limit (minute, hour or day). Wait for it to reset, or re-run a route that is already cached. |
+
+<br>
+
+<div align="center">
+
+<sub>Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> · Map data © OpenStreetMap contributors (ODbL)</sub>
+
+<p><a href="#top">⬆ back to top</a></p>
+
+</div>
