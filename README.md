@@ -20,13 +20,7 @@
 ![Debian](https://img.shields.io/badge/Debian%20%2F%20Ubuntu-commands%20provided-A81D33?logo=debian&logoColor=white&style=flat-square)
 ![Fedora](https://img.shields.io/badge/Fedora-commands%20provided-51A2DA?logo=fedora&logoColor=white&style=flat-square)
 
-<br>
 
-<img src="docs/screenshot.png" alt="CycloRoute showing a 63.1 km analysis from Chennai to Chengalpattu: distance, energy, time and a per-chunk table" width="880">
-
-<sub>The Analysis tab after analysing Chennai → Chengalpattu: 63.1 km, 1145 kJ, 175 min at 85 kg and 6 m/s.</sub>
-
-<br>
 
 
 [**Objective**](#s1) · [**Problem**](#s2) · [**Solution**](#s3) · [**Limitations**](#s4) · [**Software**](#s5) · [**Concepts**](#s6) · [**Bibliography**](#s8) · [**Replicate it**](#s9)

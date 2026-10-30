@@ -4,11 +4,7 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="6b9d6b43-b87e-46c0-afe5-41b050c4e91a" name="Changes" comment="final version">
-      <change beforePath="$PROJECT_DIR$/.idea/cycloroute.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/cycloroute.iml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" />
-    </list>
+    <list default="true" id="6b9d6b43-b87e-46c0-afe5-41b050c4e91a" name="Changes" comment="final version" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -69,7 +65,23 @@
       <option name="project" value="LOCAL" />
       <updated>1793190552469</updated>
     </task>
-    <option name="localTasksCounter" value="2" />
+    <task id="LOCAL-00002" summary="final version">
+      <option name="closed" value="true" />
+      <created>1793324641850</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1793324641850</updated>
+    </task>
+    <task id="LOCAL-00003" summary="final version">
+      <option name="closed" value="true" />
+      <created>1793324719262</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1793324719262</updated>
+    </task>
+    <option name="localTasksCounter" value="4" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
