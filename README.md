@@ -265,7 +265,6 @@ requests). The fix has three parts:
   current code. All numerical work uses Python's `math` module.
 
 
-
 <p align="right"><a href="#top">⬆ back to top</a></p>
 
 ---
