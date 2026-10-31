@@ -264,12 +264,7 @@ requests). The fix has three parts:
 - `numpy` and `pandas` are declared dependencies from the original plan but are **not imported** by the
   current code. All numerical work uses Python's `math` module.
 
-### Future work
 
-Wind forecast for the departure time · surface data from OpenStreetMap tags · a map widget with the
-route coloured by gradient or power · an acceleration and braking model · calibration against
-power-meter data · a predictive model trained on `segment_logs` · shared local reports · packaging as an
-installable application.
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
 
