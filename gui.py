@@ -1,366 +1,700 @@
-from typing import Any
+"""The PySide6 window. It only collects input and shows results; the work is done in other modules."""
 
-from PySide6.QtCore import QThread, Signal
+import logging
+
+from PySide6.QtCore import QPointF, Qt, QThread, Signal
+from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel,
-    QLineEdit, QComboBox, QDoubleSpinBox, QPushButton, QTableWidget,
-    QTableWidgetItem, QTabWidget, QMessageBox, QGraphicsDropShadowEffect, QHeaderView)
-from PySide6.QtGui import QColor
-from physics import SURFACE_CRR
-from api_handler import geocode_fuzzy
-from analysis import analyse_route
-from database import insert_local_report, get_local_reports, set_report_active
+    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
+    QVBoxLayout, QWidget,
+)
 
-# noinspection SpellCheckingInspection
+import database
+from analysis import KNOWLEDGE_KINDS, analyse_route
+from api_handler import ApiError, search_places
+from physics import SURFACE_OPTIONS
+
+log = logging.getLogger(__name__)
+
+# Soft "liquid glass" look: deep blue-grey background, translucent cards, muted blue accents.
 STYLE = """
-QMainWindow { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #dfe9f3, stop:1 #c9d6e8); }
-QFrame#card { background: rgba(255,255,255,110); border: 1px solid rgba(255,255,255,170); border-radius: 20px; }
-QFrame#stat { background: rgba(255,255,255,120); border-radius: 14px; }
-QLabel { color: #2b3a4f; font-size: 14px; }
-QLabel#title { font-size: 26px; font-weight: 600; }
-QLabel#caption { color: #6b7b92; font-size: 12px; }
-QLabel#value { font-size: 22px; font-weight: 600; }
-QLineEdit, QComboBox, QDoubleSpinBox { background: rgba(255,255,255,150); border: 1px solid rgba(255,255,255,200);
-    border-radius: 12px; padding: 8px; color: #2b3a4f; }
-QComboBox QLineEdit { background: transparent; border: none; padding: 0; }
-QPushButton { background: #7fa6d9; color: white; border: none; border-radius: 12px; padding: 10px; font-weight: 600; }
-QPushButton:hover { background: #6f98cf; }
-QTableWidget { background: transparent; border: none; gridline-color: rgba(255,255,255,150); color: #2b3a4f; }
-QHeaderView { background: transparent; }
-QHeaderView::section { background: transparent; border: none; padding: 6px; color: #6b7b92; }
-QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0; border: none; }
+QMainWindow {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #141a27, stop:0.55 #1a2336, stop:1 #16282f);
+}
+QWidget { color: #dde5f0; font-size: 13px; }
+QTabWidget::pane { border: none; }
+QTabBar::tab {
+    background: rgba(255, 255, 255, 14); color: #9fb0c8;
+    padding: 8px 20px; margin-right: 6px; border-radius: 12px;
+}
+QTabBar::tab:selected { background: rgba(130, 170, 220, 50); color: #f0f5ff; }
+QFrame#card {
+    background: rgba(255, 255, 255, 16);
+    border: 1px solid rgba(255, 255, 255, 30);
+    border-radius: 18px;
+}
+QLabel { background: transparent; }
+QLabel#heading { font-size: 15px; font-weight: 600; color: #e8f0ff; }
+QLabel#tileTitle { color: #8fa3bf; font-size: 12px; }
+QLabel#tileValue { font-size: 22px; font-weight: 600; color: #cfe3ff; }
+QLabel#warning { color: #e3c79a; }
+QLabel#hint { color: #8fa3bf; }
+QLineEdit, QComboBox, QDoubleSpinBox {
+    background: rgba(255, 255, 255, 18);
+    border: 1px solid rgba(255, 255, 255, 38);
+    border-radius: 10px; padding: 6px 10px;
+    selection-background-color: #4f719f;
+}
+QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus { border: 1px solid #7fa6d9; }
 QComboBox::drop-down { border: none; width: 24px; }
-QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
-QScrollBar::handle:vertical { background: rgba(107,123,146,120); border-radius: 5px; min-height: 30px; }
+QComboBox QAbstractItemView {
+    background: #1d2639; border: 1px solid rgba(255, 255, 255, 40);
+    selection-background-color: #3b5782; outline: none;
+}
+QPushButton {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #4a6b99, stop:1 #3f7f86);
+    border: 1px solid rgba(255, 255, 255, 45); border-radius: 12px;
+    padding: 8px 18px; color: #f2f7ff; font-weight: 600;
+}
+QPushButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #557aab, stop:1 #4a8f97);
+}
+QPushButton:pressed { background: #3a5a82; }
+QPushButton:disabled { background: rgba(255, 255, 255, 12); color: #6f7d94; border: 1px solid rgba(255, 255, 255, 18); }
+QPushButton#ghost { background: rgba(255, 255, 255, 18); }
+QPushButton#ghost:hover { background: rgba(255, 255, 255, 30); }
+QCheckBox { spacing: 8px; }
+QTableWidget {
+    background: transparent; border: none;
+    gridline-color: rgba(255, 255, 255, 16);
+    alternate-background-color: rgba(255, 255, 255, 8);
+    selection-background-color: rgba(120, 160, 220, 70);
+}
+QHeaderView { background: transparent; }
+QHeaderView::section {
+    background: rgba(255, 255, 255, 20); color: #a9b9d0;
+    border: none; padding: 6px; font-weight: 600;
+}
+QTableCornerButton::section { background: transparent; border: none; }
+QScrollBar:vertical { background: transparent; width: 10px; }
+QScrollBar::handle:vertical { background: rgba(255, 255, 255, 40); border-radius: 5px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QTabWidget::pane { border: none; background: transparent; }
-QTabBar::tab { background: rgba(255,255,255,100); color: #2b3a4f; border-radius: 12px;
-    padding: 8px 20px; margin-right: 8px; margin-bottom: 10px; }
-QTabBar::tab:selected { background: rgba(255,255,255,200); font-weight: 600; }
+QStatusBar { color: #9fb0c8; }
 """
 
 
-def make_card():
-    card = QFrame()
-    card.setObjectName("card")
-    shadow = QGraphicsDropShadowEffect()
-    shadow.setBlurRadius(40)
-    shadow.setOffset(0, 8)
-    shadow.setColor(QColor(40, 60, 90, 60))
-    card.setGraphicsEffect(shadow)
-    return card
+def pretty(key: str) -> str:
+    """'paving_stones' -> 'Paving stones'."""
+    return key.replace("_", " ").capitalize()
 
 
-def make_value_label():
-    value = QLabel("—")
-    value.setObjectName("value")
-    return value
+def format_duration(seconds: float) -> str:
+    minutes = round(seconds / 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
 
 
-def make_stat(name, value_label):
-    box = QFrame()
-    box.setObjectName("stat")
-    inner = QVBoxLayout(box)
-    caption = QLabel(name)
-    caption.setObjectName("caption")
-    inner.addWidget(caption)
-    inner.addWidget(value_label)
-    return box
+def make_item(text: str, numeric: bool = False) -> QTableWidgetItem:
+    item = QTableWidgetItem(text)
+    if numeric:
+        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    return item
 
 
-def make_place_box(placeholder):
-    box = QComboBox()
-    box.setEditable(True)
-    line = QLineEdit()
-    line.setPlaceholderText(placeholder)
-    box.setLineEdit(line)
-    return box, line
+def make_table(headers: list) -> QTableWidget:
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    table.setAlternatingRowColors(True)
+    table.verticalHeader().setVisible(False)
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    return table
 
 
-class Worker(QThread):
-    """Runs one slow function (network calls) off the GUI thread so the window never
-    freezes. The result comes back through a signal, which Qt delivers safely on the
-    GUI thread. Widgets must never be touched from inside run()."""
-    succeeded = Signal(object)
-    failed = Signal(str)
+# --------------------------------------------------------------------------- background work
 
-    def __init__(self, func, *args):
+class TaskThread(QThread):
+    """Runs one function off the GUI thread so the window never freezes during network calls.
+
+    job(progress) is called in the new thread. Qt signals carry the outcome back safely:
+    widgets must only ever be touched from the GUI thread.
+    """
+
+    progress = Signal(str)
+    result = Signal(object)
+    error = Signal(str)
+
+    def __init__(self, job):
         super().__init__()
-        self.func = func
-        self.args = args
+        self._job = job
 
     def run(self):
         try:
-            self.succeeded.emit(self.func(*self.args))
-        except Exception as error:  # report any crash in the GUI instead of killing the thread silently
-            self.failed.emit(str(error))
+            outcome = self._job(self.progress.emit)
+        except (ApiError, ValueError) as exc:  # expected problems: the message is meant for the user
+            self.error.emit(str(exc))
+        except Exception as exc:  # a real bug: log the traceback, show a short message
+            log.exception("Unexpected error in background task")
+            self.error.emit(f"Unexpected error: {exc}")
+        else:
+            self.result.emit(outcome)
 
 
-def make_read_only(table):
-    table.verticalHeader().setVisible(False)
-    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+# --------------------------------------------------------------------------- small widgets
 
+class StatTile(QFrame):
+    def __init__(self, title: str):
+        super().__init__()
+        self.setObjectName("card")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(2)
+        caption = QLabel(title)
+        caption.setObjectName("tileTitle")
+        self.value = QLabel("-")
+        self.value.setObjectName("tileValue")
+        layout.addWidget(caption)
+        layout.addWidget(self.value)
+
+    def set_value(self, text: str):
+        self.value.setText(text)
+
+
+class ProfileWidget(QWidget):
+    """Elevation profile drawn by hand with QPainter: elevation (up) against distance (right)."""
+
+    def __init__(self):
+        super().__init__()
+        self._points = []
+        self.setMinimumHeight(120)
+
+    def set_profile(self, points: list):
+        self._points = points
+        self.update()  # ask Qt to call paintEvent again
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area = self.rect().adjusted(14, 14, -14, -22)
+
+        if len(self._points) < 2:
+            painter.setPen(QColor("#8fa3bf"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "The elevation profile appears here after an analysis")
+            return
+
+        x_max = max(p[0] for p in self._points) or 1.0
+        y_min = min(p[1] for p in self._points)
+        y_max = max(p[1] for p in self._points)
+        span = max(y_max - y_min, 10.0)  # keep a flat route from looking like a mountain
+
+        def to_pixel(distance, elevation):
+            x = area.left() + distance / x_max * area.width()
+            y = area.bottom() - (elevation - y_min) / span * area.height()
+            return QPointF(x, y)
+
+        line = QPainterPath(to_pixel(*self._points[0]))
+        for distance, elevation in self._points[1:]:
+            line.lineTo(to_pixel(distance, elevation))
+
+        fill = QPainterPath(line)
+        fill.lineTo(QPointF(area.right(), area.bottom()))
+        fill.lineTo(QPointF(area.left(), area.bottom()))
+        fill.closeSubpath()
+        shade = QLinearGradient(0, area.top(), 0, area.bottom())
+        shade.setColorAt(0, QColor(110, 160, 220, 110))
+        shade.setColorAt(1, QColor(110, 160, 220, 10))
+        painter.fillPath(fill, QBrush(shade))
+
+        painter.setPen(QPen(QColor("#8fb8e8"), 2))
+        painter.drawPath(line)
+
+        painter.setPen(QColor("#8fa3bf"))
+        label_row = self.rect().adjusted(14, 0, -14, -4)
+        painter.drawText(label_row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
+                         f"low {y_min:.0f} m")
+        painter.drawText(label_row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+                         f"high {y_max:.0f} m  |  {x_max / 1000:.1f} km")
+
+
+class PlaceSelector(QWidget):
+    """An editable drop-down for choosing a place.
+
+    Type a name and press Enter (or Find): matches fill the list so a typo or an ambiguous
+    name ('Salem' exists many times) never ends in a dead end.
+    """
+
+    def __init__(self, placeholder: str, run_task, get_bias, set_status):
+        super().__init__()
+        self._run_task = run_task      # MainWindow.run_task
+        self._get_bias = get_bias      # MainWindow.get_bias
+        self._set_status = set_status  # MainWindow.on_status
+        self._busy = False
+
+        self.combo = QComboBox()
+        self.combo.setEditable(True)
+        self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.combo.lineEdit().setPlaceholderText(placeholder)
+        self.combo.lineEdit().returnPressed.connect(self.search)
+        self.button = QPushButton("Find")
+        self.button.setObjectName("ghost")
+        self.button.clicked.connect(self.search)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.combo, 1)
+        layout.addWidget(self.button)
+
+    def value(self):
+        """A place dict if the text still matches a picked match; otherwise the typed text."""
+        text = self.combo.currentText().strip()
+        index = self.combo.currentIndex()
+        if index >= 0 and self.combo.itemText(index) == text:
+            data = self.combo.itemData(index)
+            if isinstance(data, dict):
+                return data
+        return text
+
+    def set_place(self, place: dict):
+        self.combo.clear()
+        self.combo.addItem(place["display_name"], place)
+        self.combo.setCurrentIndex(0)
+
+    def clear(self):
+        self.combo.clear()
+
+    def search(self):
+        text = self.combo.currentText().strip()
+        if len(text) < 2 or self._busy:
+            return
+        self._busy = True
+        self.button.setEnabled(False)
+        self._set_status(f"Searching for '{text}'...")
+        bias = self._get_bias()
+        self._run_task(lambda progress: search_places(text, bias=bias), self._fill, self._failed)
+
+    def _fill(self, places: list):
+        self._busy = False
+        self.button.setEnabled(True)
+        self.combo.clear()
+        for place in places:
+            self.combo.addItem(place["display_name"], place)
+        self.combo.setCurrentIndex(0)
+        self._set_status(f"{len(places)} match(es) found. Pick the right one from the list.")
+        if len(places) > 1:
+            self.combo.showPopup()
+
+    def _failed(self, message: str):
+        self._busy = False
+        self.button.setEnabled(True)
+        self._set_status(message)
+
+
+# --------------------------------------------------------------------------- main window
 
 class MainWindow(QMainWindow):
+    RESULT_HEADERS = ["#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
+                      "Speed (km/h)", "Power (W)", "Time (s)", "Local knowledge"]
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("CycloRoute")
-        self.resize(1100, 680)
-        self.reports: list[dict[str, Any]] = []
-        self.workers: list[Worker] = []  # keeps running threads alive until they finish
+        self.resize(1120, 860)
+        self._threads = []        # keeps running threads alive until they finish
+        self._bias = None         # (lat, lon) of the last analysed start: search results near it rank higher
+        self._last_result = None
 
-        # analysis tab: inputs
-        self.start_input, start_line = make_place_box("Start: type, then press Enter")
-        start_line.returnPressed.connect(lambda: self.search_places(self.start_input))
-        self.end_input, end_line = make_place_box("Destination: type, then press Enter")
-        end_line.returnPressed.connect(lambda: self.search_places(self.end_input))
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+        self.tabs.addTab(self._build_analyse_tab(), "Analyse")
+        self.tabs.addTab(self._build_knowledge_tab(), "Local knowledge")
+        self.tabs.addTab(self._build_history_tab(), "History")
+        self.tabs.currentChanged.connect(self.on_tab_changed)
+        self.statusBar().showMessage("Ready. Type a start and a destination, then press Enter to find them.")
+
+        self.refresh_knowledge()
+        self.refresh_history()
+
+    # ----- shared helpers
+
+    @staticmethod
+    def _card() -> QFrame:
+        card = QFrame()
+        card.setObjectName("card")
+        return card
+
+    @staticmethod
+    def _heading(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("heading")
+        return label
+
+    def on_status(self, message: str):
+        self.statusBar().showMessage(message)
+
+    def get_bias(self):
+        return self._bias
+
+    def show_error(self, title: str, message: str):
+        QMessageBox.warning(self, title, message)
+
+    def run_task(self, job, on_result, on_error):
+        """Start job(progress) in a background thread. The callbacks run back in the GUI thread."""
+        self._threads = [t for t in self._threads if t.isRunning()]
+        thread = TaskThread(job)
+        thread.progress.connect(self.on_status)
+        thread.result.connect(on_result)
+        thread.error.connect(on_error)
+        self._threads.append(thread)
+        thread.start()
+
+    def closeEvent(self, event):
+        if any(t.isRunning() for t in self._threads):
+            self.statusBar().showMessage("A task is still running. Please wait a moment, then close the window.")
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+    # ----- analyse tab
+
+    def _build_analyse_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(14)
+
+        card = self._card()
+        grid = QGridLayout(card)
+        grid.setContentsMargins(18, 16, 18, 16)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(10)
+
+        self.start_input = PlaceSelector("Start: type a place, press Enter", self.run_task, self.get_bias, self.on_status)
+        self.end_input = PlaceSelector("Destination: type a place, press Enter", self.run_task, self.get_bias, self.on_status)
+
         self.surface_box = QComboBox()
-        self.surface_box.addItems(list(SURFACE_CRR))
-        self.mass_input = QDoubleSpinBox()
-        self.mass_input.setRange(30, 200)
-        self.mass_input.setValue(85)
-        self.mass_input.setSuffix(" kg")
-        self.speed_input = QDoubleSpinBox()
-        self.speed_input.setRange(1, 20)
-        self.speed_input.setValue(6)
-        self.speed_input.setSuffix(" m/s")
+        for key in SURFACE_OPTIONS:
+            self.surface_box.addItem(pretty(key), key)
+        self.mass_spin = QDoubleSpinBox()
+        self.mass_spin.setRange(30, 250)
+        self.mass_spin.setDecimals(1)
+        self.mass_spin.setValue(85)
+        self.mass_spin.setSuffix(" kg")
+        self.speed_spin = QDoubleSpinBox()
+        self.speed_spin.setRange(5, 60)
+        self.speed_spin.setDecimals(1)
+        self.speed_spin.setValue(20)
+        self.speed_spin.setSuffix(" km/h")
+        self.cache_box = QCheckBox("Reuse saved route data (faster, avoids rate limits)")
+        self.cache_box.setChecked(True)
         self.analyse_button = QPushButton("Analyse route")
         self.analyse_button.clicked.connect(self.on_analyse)
 
-        # analysis tab: results
-        self.distance_value = make_value_label()
-        self.energy_value = make_value_label()
-        self.time_value = make_value_label()
-        self.affected_label = QLabel("")
-        self.affected_label.setObjectName("caption")
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(
-            ["Chunk", "Gradient %", "Surface", "Power W", "Time s"])
-        make_read_only(self.table)
-        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        grid.addWidget(self._heading("Plan a ride"), 0, 0, 1, 4)
+        grid.addWidget(QLabel("From"), 1, 0)
+        grid.addWidget(self.start_input, 1, 1, 1, 3)
+        grid.addWidget(QLabel("To"), 2, 0)
+        grid.addWidget(self.end_input, 2, 1, 1, 3)
+        grid.addWidget(QLabel("Road surface"), 3, 0)
+        grid.addWidget(self.surface_box, 3, 1)
+        grid.addWidget(QLabel("Rider and bike"), 3, 2)
+        grid.addWidget(self.mass_spin, 3, 3)
+        grid.addWidget(QLabel("Riding speed"), 4, 0)
+        grid.addWidget(self.speed_spin, 4, 1)
+        grid.addWidget(self.cache_box, 4, 2, 1, 2)
+        grid.addWidget(self.analyse_button, 5, 3)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        layout.addWidget(card)
 
-        # reports tab
-        self.report_place, report_line = make_place_box("Place: type, then press Enter")
-        report_line.returnPressed.connect(lambda: self.search_places(self.report_place))
-        self.report_surface = QComboBox()
-        self.report_surface.addItems(list(SURFACE_CRR))
-        self.report_note = QLineEdit()
-        self.report_note.setPlaceholderText("Note (e.g. flooded after rain)")
-        self.add_report_button = QPushButton("Add report")
-        self.add_report_button.clicked.connect(self.on_add_report)
-        self.reports_table = QTableWidget(0, 4)
-        self.reports_table.setHorizontalHeaderLabels(["Place", "Surface", "Status", "Note"])
-        make_read_only(self.reports_table)
-        self.reports_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.reports_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.toggle_button = QPushButton("Resolve / reactivate selected")
-        self.toggle_button.clicked.connect(self.on_toggle_report)
+        tiles = QHBoxLayout()
+        self.tile_distance = StatTile("Distance")
+        self.tile_energy = StatTile("Pedalling energy")
+        self.tile_time = StatTile("Riding time")
+        self.tile_power = StatTile("Average power")
+        self.tile_climb = StatTile("Total climb")
+        for tile in (self.tile_distance, self.tile_energy, self.tile_time, self.tile_power, self.tile_climb):
+            tiles.addWidget(tile)
+        layout.addLayout(tiles)
 
-        tabs = QTabWidget()
-        tabs.addTab(self.build_analysis_page(), "Analysis")
-        tabs.addTab(self.build_reports_page(), "Local reports")
+        self.warning_label = QLabel("")
+        self.warning_label.setObjectName("warning")
+        self.warning_label.setWordWrap(True)
+        self.warning_label.setVisible(False)
+        layout.addWidget(self.warning_label)
 
-        central = QWidget()
-        root = QVBoxLayout(central)
-        root.setContentsMargins(24, 14, 24, 24)
-        root.addWidget(tabs)
-        self.setCentralWidget(central)
+        self.profile = ProfileWidget()
+        layout.addWidget(self.profile)
 
-        self.refresh_reports()
+        self.table = make_table(self.RESULT_HEADERS)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setMinimumHeight(220)
+        layout.addWidget(self.table, 1)
 
-    # ---------- page builders ----------
-    def build_analysis_page(self):
-        page = QWidget()
-        layout = QHBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(20)
-        layout.addWidget(self.build_input_card(), 1)
-        layout.addWidget(self.build_result_card(), 2)
+        bottom = QHBoxLayout()
+        hint = QLabel("Select a row, then report a problem on that stretch of road.")
+        hint.setObjectName("hint")
+        self.report_button = QPushButton("Report issue on selected chunk")
+        self.report_button.setObjectName("ghost")
+        self.report_button.clicked.connect(self.on_report_chunk)
+        bottom.addWidget(hint)
+        bottom.addStretch(1)
+        bottom.addWidget(self.report_button)
+        layout.addLayout(bottom)
         return page
-
-    def build_input_card(self):
-        card = make_card()
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(10)
-
-        title = QLabel("CycloRoute")
-        title.setObjectName("title")
-        layout.addWidget(title)
-
-        for widget in (self.start_input, self.end_input, self.surface_box,
-                       self.mass_input, self.speed_input, self.analyse_button):
-            layout.addWidget(widget)
-        layout.addStretch()
-        return card
-
-    def build_result_card(self):
-        card = make_card()
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(14)
-
-        stats_row = QHBoxLayout()
-        stats_row.addWidget(make_stat("Distance", self.distance_value))
-        stats_row.addWidget(make_stat("Energy", self.energy_value))
-        stats_row.addWidget(make_stat("Time", self.time_value))
-        layout.addLayout(stats_row)
-        layout.addWidget(self.affected_label)
-        layout.addWidget(self.table)
-        return card
-
-    def build_reports_page(self):
-        page = QWidget()
-        layout = QHBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(20)
-
-        form = make_card()
-        form_layout = QVBoxLayout(form)
-        form_layout.setContentsMargins(20, 20, 20, 20)
-        form_layout.setSpacing(10)
-        title = QLabel("Local reports")
-        title.setObjectName("title")
-        form_layout.addWidget(title)
-        for widget in (self.report_place, self.report_surface,
-                       self.report_note, self.add_report_button):
-            form_layout.addWidget(widget)
-        form_layout.addStretch()
-
-        listing = make_card()
-        listing_layout = QVBoxLayout(listing)
-        listing_layout.setContentsMargins(20, 20, 20, 20)
-        listing_layout.setSpacing(14)
-        listing_layout.addWidget(self.reports_table)
-        listing_layout.addWidget(self.toggle_button)
-
-        layout.addWidget(form, 1)
-        layout.addWidget(listing, 2)
-        return page
-
-    # ---------- actions ----------
-    def run_in_background(self, func, args, on_success, on_failure):
-        worker = Worker(func, *args)
-        worker.succeeded.connect(on_success)
-        worker.failed.connect(on_failure)
-        worker.finished.connect(lambda: self.cleanup_worker(worker))
-        self.workers.append(worker)
-        worker.start()
-
-    def cleanup_worker(self, worker):
-        worker.wait()
-        if worker in self.workers:
-            self.workers.remove(worker)
-        worker.deleteLater()
-
-    def search_places(self, box):
-        text = box.currentText().strip()
-        if not text:
-            return
-        box.lineEdit().setEnabled(False)  # prevent a second search while one is running
-        self.run_in_background(
-            geocode_fuzzy, (text,),
-            lambda candidates: self.fill_places(box, candidates),
-            lambda message: self.search_failed(box, message))
-
-    def fill_places(self, box, candidates):
-        box.lineEdit().setEnabled(True)
-        if not candidates:
-            QMessageBox.warning(self, "Not found", "No matches. Try another spelling.")
-            return
-        box.clear()
-        for place in candidates:
-            box.addItem(place["display_name"], place)
-        box.showPopup()
-
-    def search_failed(self, box, message):
-        box.lineEdit().setEnabled(True)
-        QMessageBox.warning(self, "Search failed", message)
 
     def on_analyse(self):
-        start = self.start_input.currentData()
-        end = self.end_input.currentData()
-        if start is None or end is None:
-            QMessageBox.warning(self, "Missing input",
-                                "Type each place, press Enter, then pick from the list.")
+        if not self.analyse_button.isEnabled():  # an analysis is already running
             return
+        start = self.start_input.value()
+        end = self.end_input.value()
+        if not start or not end:
+            self.show_error("Missing place", "Please enter a start and a destination.")
+            return
+        mass = self.mass_spin.value()
+        v_bike = self.speed_spin.value() / 3.6  # km/h -> m/s, the unit the physics uses
+        surface = self.surface_box.currentData()
+        use_cache = self.cache_box.isChecked()
+        bias = self._bias
 
         self.analyse_button.setEnabled(False)
-        self.analyse_button.setText("Analysing...")
-        self.run_in_background(
-            analyse_route,
-            (start, end, self.mass_input.value(), self.speed_input.value(),
-             self.surface_box.currentText()),
-            self.analysis_finished, self.analysis_crashed)
+        self.warning_label.setVisible(False)
 
-    def analysis_finished(self, outcome):
-        summary, error = outcome  # analyse_route returns (summary, error)
+        def job(progress):
+            return analyse_route(start, end, mass, v_bike, surface,
+                                 progress=progress, use_cache=use_cache, bias=bias)
+
+        self.run_task(job, self.on_analysis_done, self.on_analysis_failed)
+
+    def on_analysis_done(self, result: dict):
         self.analyse_button.setEnabled(True)
-        self.analyse_button.setText("Analyse route")
-        if error:
-            QMessageBox.warning(self, "Analysis failed", error)
-            return
-        self.show_results(summary)
+        self._last_result = result
+        self._bias = (result["start"]["lat"], result["start"]["lon"])
+        self.show_results(result)
+        self.refresh_history()
+        self.on_status(f"Done: {len(result['chunks'])} chunks analysed.")
 
-    def analysis_crashed(self, message):
+    def on_analysis_failed(self, message: str):
         self.analyse_button.setEnabled(True)
-        self.analyse_button.setText("Analyse route")
-        QMessageBox.critical(self, "Unexpected error", message)
+        self.on_status("Analysis failed.")
+        self.show_error("Analysis failed", message)
 
-    def show_results(self, summary: dict[str, Any]):
-        self.distance_value.setText(f"{summary['distance'] / 1000:.1f} km")
-        self.energy_value.setText(f"{summary['energy'] / 1000:.0f} kJ")
-        self.time_value.setText(f"{summary['time'] / 60:.0f} min")
+    def show_results(self, result: dict):
+        totals = result["totals"]
+        self.tile_distance.set_value(f"{totals['distance_m'] / 1000:.1f} km")
+        self.tile_energy.set_value(f"{totals['energy_j'] / 1000:.0f} kJ")
+        self.tile_time.set_value(format_duration(totals["time_s"]))
+        self.tile_power.set_value(f"{totals['avg_power_w']:.0f} W")
+        self.tile_climb.set_value(f"{totals['climb_m']:.0f} m")
+        self.profile.set_profile(result["profile"])
 
-        affected = summary["affected"]
-        if affected:
-            self.affected_label.setText(f"{affected} chunk(s) changed by local reports")
-        else:
-            self.affected_label.setText("")
+        if result["warnings"]:
+            self.warning_label.setText("\n".join(result["warnings"]))
+            self.warning_label.setVisible(True)
 
-        results = summary["results"]
-        self.table.setRowCount(len(results))
-        for row, r in enumerate(results):
-            power = r["energy"] / r["time"]
-            values = [row + 1, f"{r['gradient']:.1f}", r["surface"],
-                      f"{power:.0f}", f"{r['time']:.0f}"]
-            for col, value in enumerate(values):
-                self.table.setItem(row, col, QTableWidgetItem(str(value)))
+        chunks = result["chunks"]
+        self.table.setRowCount(len(chunks))
+        highlight = QColor(220, 180, 110, 45)
+        for row, chunk in enumerate(chunks):
+            cells = [
+                (str(row + 1), True),
+                (f"{chunk['length']:.0f}", True),
+                (f"{chunk['gradient']:+.1f}", True),
+                (pretty(chunk["surface"]), False),
+                (f"{chunk['wind_speed']:.1f}", True),
+                (f"{chunk['v_bike'] * 3.6:.1f}", True),
+                (f"{chunk['power']:.0f}", True),
+                (f"{chunk['time_s']:.0f}", True),
+                (", ".join(chunk["notes"]), False),
+            ]
+            for column, (text, numeric) in enumerate(cells):
+                item = make_item(text, numeric)
+                if chunk["notes"]:
+                    item.setBackground(highlight)
+                self.table.setItem(row, column, item)
 
-    def on_add_report(self):
-        place = self.report_place.currentData()
-        if place is None:
-            QMessageBox.warning(self, "Missing place",
-                                "Type the place, press Enter, then pick from the list.")
+    def on_report_chunk(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows or self._last_result is None:
+            self.on_status("Select a row in the table first.")
             return
-        label = place["display_name"].split(",")[0]
-        insert_local_report(label, place["lat"], place["lon"],
-                            self.report_surface.currentText(),
-                            self.report_note.text().strip())
-        self.report_note.clear()
-        self.refresh_reports()
+        number = rows[0].row()
+        chunk = self._last_result["chunks"][number]
+        self.kn_place.set_place({
+            "display_name": f"Chunk {number + 1} ({chunk['lat']:.4f}, {chunk['lon']:.4f})",
+            "lat": chunk["lat"],
+            "lon": chunk["lon"],
+        })
+        self.tabs.setCurrentIndex(1)
+        self.kn_note.setFocus()
+        self.on_status("Describe the problem, then save the report.")
 
-    def on_toggle_report(self):
-        row = self.reports_table.currentRow()
-        if row < 0:
-            QMessageBox.warning(self, "No selection", "Click a report in the list first.")
+    # ----- local knowledge tab
+
+    def _build_knowledge_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(14)
+
+        card = self._card()
+        grid = QGridLayout(card)
+        grid.setContentsMargins(18, 16, 18, 16)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(10)
+
+        self.kn_place = PlaceSelector("Where? Search a place, or use 'Report issue' on the Analyse tab",
+                                      self.run_task, self.get_bias, self.on_status)
+        self.kn_kind = QComboBox()
+        for key, effect in KNOWLEDGE_KINDS.items():
+            self.kn_kind.addItem(effect["label"], key)
+        self.kn_radius = QDoubleSpinBox()
+        self.kn_radius.setRange(50, 5000)
+        self.kn_radius.setDecimals(0)
+        self.kn_radius.setValue(250)
+        self.kn_radius.setSuffix(" m")
+        self.kn_note = QLineEdit()
+        self.kn_note.setPlaceholderText("What is the problem? e.g. knee-deep water after rain")
+        save = QPushButton("Save report")
+        save.clicked.connect(self.on_save_knowledge)
+
+        grid.addWidget(self._heading("Tell CycloRoute about a road"), 0, 0, 1, 4)
+        grid.addWidget(QLabel("Place"), 1, 0)
+        grid.addWidget(self.kn_place, 1, 1, 1, 3)
+        grid.addWidget(QLabel("Problem"), 2, 0)
+        grid.addWidget(self.kn_kind, 2, 1)
+        grid.addWidget(QLabel("Affects within"), 2, 2)
+        grid.addWidget(self.kn_radius, 2, 3)
+        grid.addWidget(QLabel("Note"), 3, 0)
+        grid.addWidget(self.kn_note, 3, 1, 1, 3)
+        grid.addWidget(save, 4, 3)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        layout.addWidget(card)
+
+        self.kn_table = make_table(["ID", "Problem", "Note", "Latitude", "Longitude", "Radius (m)", "Reported", "Active"])
+        header = self.kn_table.horizontalHeader()
+        for column in range(self.kn_table.columnCount()):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)  # the Note column
+        layout.addWidget(self.kn_table, 1)
+
+        bottom = QHBoxLayout()
+        hint = QLabel("Reports apply to the next analysis. Resolved reports are kept, not deleted.")
+        hint.setObjectName("hint")
+        toggle = QPushButton("Mark resolved / active again")
+        toggle.setObjectName("ghost")
+        toggle.clicked.connect(self.on_toggle_knowledge)
+        bottom.addWidget(hint)
+        bottom.addStretch(1)
+        bottom.addWidget(toggle)
+        layout.addLayout(bottom)
+        return page
+
+    def on_save_knowledge(self):
+        place = self.kn_place.value()
+        if not isinstance(place, dict):
+            self.on_status("Press Find and pick a place first, or report from the Analyse tab.")
             return
-        report = self.reports[row]
-        new_state = 0 if report["is_active"] else 1
-        set_report_active(report["id"], new_state)
-        self.refresh_reports()
+        kind = self.kn_kind.currentData()
+        note = self.kn_note.text().strip() or KNOWLEDGE_KINDS[kind]["label"]
+        try:
+            database.insert_local_knowledge(note, kind, place["lat"], place["lon"], self.kn_radius.value())
+        except Exception as exc:
+            log.exception("Could not save local knowledge")
+            self.show_error("Could not save", f"The report could not be saved: {exc}")
+            return
+        self.kn_note.clear()
+        self.refresh_knowledge()
+        self.on_status("Report saved. Run the analysis again to see its effect.")
 
-    def refresh_reports(self):
-        self.reports = get_local_reports()
-        self.reports_table.setRowCount(len(self.reports))
-        for row, report in enumerate(self.reports):
-            status = "Active" if report["is_active"] else "Resolved"
-            values = [report["label"], report["surface"], status, report["note"] or ""]
-            for col, value in enumerate(values):
-                self.reports_table.setItem(row, col, QTableWidgetItem(str(value)))
+    def on_toggle_knowledge(self):
+        rows = self.kn_table.selectionModel().selectedRows()
+        if not rows:
+            self.on_status("Select a report first.")
+            return
+        row = rows[0].row()
+        report_id = int(self.kn_table.item(row, 0).text())
+        currently_active = self.kn_table.item(row, 7).text() == "Yes"
+        database.set_local_knowledge_active(report_id, not currently_active)
+        self.refresh_knowledge()
 
-    def closeEvent(self, event):
-        for worker in list(self.workers):  # let running network calls finish before exit
-            worker.wait()
-        super().closeEvent(event)
+    def refresh_knowledge(self):
+        reports = database.get_all_local_knowledge()
+        self.kn_table.setRowCount(len(reports))
+        for row, report in enumerate(reports):
+            kind = KNOWLEDGE_KINDS.get(report["kind"], {}).get("label", report["kind"])
+            has_place = report["lat"] is not None
+            cells = [
+                (str(report["id"]), True),
+                (kind, False),
+                (report["note"], False),
+                (f"{report['lat']:.4f}" if has_place else "-", True),
+                (f"{report['lon']:.4f}" if has_place else "-", True),
+                (f"{report['radius_m']:.0f}" if has_place else "-", True),
+                (report["reported_at"][:16].replace("T", " "), False),
+                ("Yes" if report["is_active"] else "No", False),
+            ]
+            for column, (text, numeric) in enumerate(cells):
+                self.kn_table.setItem(row, column, make_item(text, numeric))
+
+    # ----- history tab
+
+    def _build_history_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(14)
+
+        self.history_table = make_table(["When", "Route", "Chunks", "Distance (km)", "Energy (kJ)", "Time (min)", "Mass (kg)"])
+        layout.addWidget(self.history_table, 1)
+
+        bottom = QHBoxLayout()
+        hint = QLabel("Every analysis is logged chunk by chunk. This is the dataset for future prediction work.")
+        hint.setObjectName("hint")
+        refresh = QPushButton("Refresh")
+        refresh.setObjectName("ghost")
+        refresh.clicked.connect(self.refresh_history)
+        export = QPushButton("Export all logs to CSV")
+        export.clicked.connect(self.on_export_logs)
+        bottom.addWidget(hint)
+        bottom.addStretch(1)
+        bottom.addWidget(refresh)
+        bottom.addWidget(export)
+        layout.addLayout(bottom)
+        return page
+
+    def refresh_history(self):
+        runs = database.get_run_history()
+        self.history_table.setRowCount(len(runs))
+        for row, run in enumerate(runs):
+            cells = [
+                (run["logged_at"][:19].replace("T", " "), False),
+                (run["route_name"] or f"Route {run['route_id']}", False),
+                (str(run["chunks"]), True),
+                (f"{run['distance_m'] / 1000:.1f}", True),
+                (f"{run['energy_j'] / 1000:.0f}", True),
+                (f"{run['time_s'] / 60:.0f}", True),
+                (f"{run['rider_mass']:.0f}", True),
+            ]
+            for column, (text, numeric) in enumerate(cells):
+                self.history_table.setItem(row, column, make_item(text, numeric))
+
+    def on_export_logs(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export logs", "cycloroute_logs.csv", "CSV files (*.csv)")
+        if not path:
+            return
+        try:
+            count = database.export_logs_csv(path)
+        except Exception as exc:
+            log.exception("CSV export failed")
+            self.show_error("Export failed", str(exc))
+            return
+        self.on_status(f"Exported {count} rows to {path}")
+
+    def on_tab_changed(self, index: int):
+        if index == 1:
+            self.refresh_knowledge()
+        elif index == 2:
+            self.refresh_history()

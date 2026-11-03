@@ -1,227 +1,241 @@
+"""Network calls: place search, routing, elevation and wind. No physics, no database, no GUI.
+
+Every function either returns data in a fixed shape or raises an ApiError whose message is
+safe to show to the user. The GUI never has to guess what a failure means.
+"""
+
+import logging
 import time
 
 import requests
 
-WIND_VARIABLES = "wind_speed_10m,wind_direction_10m"
-OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
-OPEN_METEO_ELEVATION = "https://api.open-meteo.com/v1/elevation"
-OPEN_TOPO_DATA = "https://api.opentopodata.org/v1/srtm90m"
-BATCH_SIZE = 100  # both elevation services accept at most 100 points per request
+log = logging.getLogger(__name__)
+
+HEADERS = {"User-Agent": "CycloRoute/1.0 (student project)"}  # public servers ask for an identifying agent
+TIMEOUT_S = 20
+RETRY_DELAY_S = 2  # waits 2 s, then 4 s, between retries
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+PHOTON_URL = "https://photon.komoot.io/api/"
+# The first server really routes for bicycles; the second is a fallback (its demo data is car-oriented).
+ROUTING_SERVERS = [
+    "https://routing.openstreetmap.de/routed-bike/route/v1/driving",
+    "https://router.project-osrm.org/route/v1/bicycle",
+]
+OPEN_METEO_ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
+OPEN_TOPO_DATA_URL = "https://api.opentopodata.org/v1/srtm90m"
+OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+ELEVATION_BATCH = 100  # both elevation services accept at most 100 points per request
+WIND_BATCH = 50
 
 
 class ApiError(Exception):
-    """A web service failed or refused the request. The message is written for the
-    user, so the GUI can show it as it is."""
+    """Something went wrong talking to a server. str(error) is a message for the user."""
 
 
-def explain_failure(service, response):
-    """Readable message for a bad HTTP response. Open-Meteo explains which limit was
-    hit in a JSON "reason" field, so we include it instead of just the status code."""
-    reason = ""
+class NoInternetError(ApiError):
+    pass
+
+
+class RateLimitError(ApiError):
+    pass
+
+
+class PlaceNotFoundError(ApiError):
+    pass
+
+
+# --------------------------------------------------------------------------- low-level helpers
+
+def _get_json(url: str, params: dict | None = None):
+    """GET a URL and return the parsed JSON. Retries briefly on 'busy' answers (429/5xx)."""
+    response = None
+    for attempt in range(3):
+        try:
+            response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_S)
+        except requests.exceptions.Timeout as exc:  # checked first: ConnectTimeout is also a ConnectionError
+            raise ApiError("The server took too long to answer. Try again in a moment.") from exc
+        except requests.exceptions.ConnectionError as exc:
+            raise NoInternetError("No internet connection, or the server cannot be reached.") from exc
+        except requests.exceptions.RequestException as exc:
+            raise ApiError(f"Network problem: {exc}") from exc
+
+        if response.status_code == 200:
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise ApiError("The server sent an answer that could not be read.") from exc
+        if response.status_code in (429, 502, 503, 504) and attempt < 2:
+            time.sleep(RETRY_DELAY_S * (attempt + 1))
+            continue
+        break
+
+    if response.status_code == 429:
+        raise RateLimitError("The free data service is rate-limiting requests. Wait a minute and try again.")
+    raise ApiError(f"The server answered with an error (HTTP {response.status_code}).")
+
+
+# --------------------------------------------------------------------------- places
+
+def geocode_location(name: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+    """Exact place search (Nominatim). Returns [{'display_name', 'lat', 'lon'}, ...]."""
+    params = {"q": name, "format": "json", "limit": limit}
+    if bias:
+        lat, lon = bias  # soft preference for results near this point (not a hard filter)
+        params["viewbox"] = f"{lon - 1},{lat + 1},{lon + 1},{lat - 1}"
+        params["bounded"] = 0
+    data = _get_json(NOMINATIM_URL, params)
+    places = []
+    for item in data:
+        places.append({
+            "display_name": item["display_name"],
+            "lat": float(item["lat"]),
+            "lon": float(item["lon"]),
+        })
+    return places
+
+
+def geocode_fuzzy(name: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+    """Typo-tolerant place search (Photon). Same return shape as geocode_location."""
+    params = {"q": name, "limit": limit}
+    if bias:
+        params["lat"], params["lon"] = bias
+    data = _get_json(PHOTON_URL, params)
+    places = []
+    for feature in data.get("features", []):
+        lon, lat = feature["geometry"]["coordinates"]  # GeoJSON order is lon, lat
+        props = feature.get("properties", {})
+        parts = []
+        for key in ("name", "street", "district", "city", "county", "state", "country"):
+            value = props.get(key)
+            if value and value not in parts:
+                parts.append(value)
+        places.append({
+            "display_name": ", ".join(parts) or f"{lat:.4f}, {lon:.4f}",
+            "lat": float(lat),
+            "lon": float(lon),
+        })
+    return places
+
+
+def search_places(text: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+    """Find candidates for what the user typed: fuzzy search first, exact search as a backup."""
+    places = []
     try:
-        body = response.json()
-        if isinstance(body, dict):
-            reason = str(body.get("reason") or body.get("error") or "")
-    except ValueError:
-        pass  # the body was not JSON
-    if not reason and response.status_code == 429:
-        reason = "rate limit reached, try again later"
-    return f"{service} returned {response.status_code}: {reason}".rstrip(": ")
+        places = geocode_fuzzy(text, limit, bias)
+    except NoInternetError:
+        raise
+    except ApiError as exc:
+        log.warning("Fuzzy search failed (%s); trying the exact search", exc)
+    if not places:
+        places = geocode_location(text, limit, bias)
+    if not places:
+        raise PlaceNotFoundError(f"No place found for '{text}'. Check the spelling or add the town name.")
+    return places
 
 
-def request_json(service, url, params, timeout=30):
-    """GET a URL and return its JSON. Any failure becomes an ApiError."""
-    headers = {"User-Agent": "CycloRoute/1.0 (student project)"}
+# --------------------------------------------------------------------------- routing
+
+def get_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float) -> list:
+    """Cycling route as a list of [lon, lat] points. Tries each routing server in turn."""
+    coords = f"{start_lon},{start_lat};{end_lon},{end_lat}"  # routing servers want lon,lat
+    last_error = ApiError("No cycling route found between these two places.")
+    for base_url in ROUTING_SERVERS:
+        try:
+            data = _get_json(f"{base_url}/{coords}", {"overview": "full", "geometries": "geojson"})
+        except NoInternetError:
+            raise
+        except ApiError as exc:
+            log.warning("Routing server %s failed: %s", base_url, exc)
+            last_error = exc
+            continue
+        if data.get("code") == "Ok" and data.get("routes"):
+            return data["routes"][0]["geometry"]["coordinates"]
+        last_error = ApiError("No cycling route found between these two places.")
+    raise last_error
+
+
+# --------------------------------------------------------------------------- elevation
+
+def get_elevations(points: list) -> list:
+    """Elevation in metres for each (lat, lon) point, in the same order as the input.
+
+    A value can be None if the service has no data for that point.
+    """
     try:
-        response = requests.get(url, params=params, headers=headers, timeout=timeout)
-    except requests.exceptions.RequestException as error:
-        raise ApiError(f"{service} request failed: {error}") from error
-    if response.status_code != 200:
-        raise ApiError(explain_failure(service, response))
-    try:
-        return response.json()
-    except ValueError as error:
-        raise ApiError(f"{service} sent an unreadable answer") from error
+        return _elevations_open_meteo(points)
+    except NoInternetError:
+        raise
+    except ApiError as exc:
+        log.warning("Open-Meteo elevation failed (%s); trying OpenTopoData", exc)
+    return _elevations_open_topo_data(points)
 
 
-def get_wind_data(lat, lon):
-    url = "https://api.open-meteo.com/v1/forecast"
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": WIND_VARIABLES,
-        "wind_speed_unit": "ms",
-    }
-    try:
-        response = requests.get(url, params=params, timeout=10)
-        if response.status_code != 200:
-            print("API returned an error:", response.status_code)
-            return None, None
-        data = response.json()
-        return data["current"]["wind_speed_10m"], data["current"]["wind_direction_10m"]
-    except requests.exceptions.RequestException as e:
-        print("Weather request failed:", e)
-        return None, None
+def _batches(items: list, size: int):
+    for start in range(0, len(items), size):
+        yield items[start:start + size]
 
 
-def get_wind_data_multi(points):
-    """Current wind for many (lat, lon) points in one request. Returns a list of
-    (speed m/s, direction deg) in the same order, or raises ApiError.
-    Open-Meteo counts every point as one API call, so keep the list short."""
-    lats = []
-    lons = []
-    for lat, lon in points:
-        lats.append(str(lat))
-        lons.append(str(lon))
-
-    params = {
-        "latitude": ",".join(lats),
-        "longitude": ",".join(lons),
-        "current": WIND_VARIABLES,
-        "wind_speed_unit": "ms",
-    }
-    data = request_json("Open-Meteo wind", OPEN_METEO_FORECAST, params)
-    if isinstance(data, dict):  # a single point comes back as one object, not a list
-        data = [data]
-    try:
-        return [(place["current"]["wind_speed_10m"], place["current"]["wind_direction_10m"])
-                for place in data]
-    except (KeyError, TypeError) as error:
-        raise ApiError("Open-Meteo wind sent an unexpected answer") from error
+def _elevations_open_meteo(points: list) -> list:
+    result = []
+    for number, batch in enumerate(_batches(points, ELEVATION_BATCH)):
+        if number:
+            time.sleep(0.3)  # be polite between batches
+        params = {
+            "latitude": ",".join(f"{lat:.5f}" for lat, _ in batch),
+            "longitude": ",".join(f"{lon:.5f}" for _, lon in batch),
+        }
+        data = _get_json(OPEN_METEO_ELEVATION_URL, params)
+        values = data.get("elevation") if isinstance(data, dict) else None
+        if not values or len(values) != len(batch):
+            raise ApiError("The elevation service returned an unexpected answer.")
+        result.extend(values)
+    return result
 
 
-def geocode_location(place_name, limit=5):
-    url = "https://nominatim.openstreetmap.org/search"
-    params = {"q": place_name, "format": "json", "limit": limit}
-    headers = {"User-Agent": "CycloRoute/1.0 (student project)"}
-    try:
-        response = requests.get(url, params=params, headers=headers, timeout=10)
-        if response.status_code != 200:
-            print("API returned an error:", response.status_code)
-            return []
-        data = response.json()
-        if not data:
-            print("No matches found")
-            return []
-
-        matches = []
-        for place in data:
-            matches.append({
-                "display_name": place["display_name"],
-                "lat": float(place["lat"]),
-                "lon": float(place["lon"]),
-            })
-        return matches
-    except requests.exceptions.RequestException as e:
-        print("Geocoding request failed:", e)
-        return []
-
-
-def geocode_fuzzy(query, limit=5):
-    url = "https://photon.komoot.io/api/"
-    params = {"q": query, "limit": limit}
-    headers = {"User-Agent": "CycloRoute/1.0 (student project)"}
-    try:
-        response = requests.get(url, params=params, headers=headers, timeout=10)
-        if response.status_code != 200:
-            print("Photon API returned an error:", response.status_code)
-            return []
-
-        candidates = []
-        for feature in response.json().get("features", []):
-            lon, lat = feature["geometry"]["coordinates"]
-            props = feature["properties"]
-            parts = [props.get("name"), props.get("state"), props.get("country")]
-            label = ", ".join(part for part in parts if part)
-            if label:
-                candidates.append({"display_name": label, "lat": lat, "lon": lon})
-        return candidates
-    except (requests.exceptions.RequestException, KeyError, ValueError) as e:
-        print("Fuzzy geocoding failed:", e)
-        return []
-
-
-def get_route(start_lat, start_lon, end_lat, end_lon) -> list | None:
-    url = (f"https://router.project-osrm.org/route/v1/bicycle/"
-           f"{start_lon},{start_lat};{end_lon},{end_lat}")
-    params = {"overview": "full", "geometries": "geojson"}
-    headers = {"User-Agent": "CycloRoute/1.0 (student project)"}
-    try:
-        response = requests.get(url, params=params, headers=headers, timeout=30)
-        if response.status_code != 200:
-            print("API returned an error:", response.status_code)
-            return None
-        data = response.json()
-        if not data["routes"]:
-            print("No route found")
-            return None
-        return data["routes"][0]["geometry"]["coordinates"]
-    except requests.exceptions.RequestException as e:
-        print("Routing request failed:", e)
-        return None
-
-
-def elevation_key(lat, lon):
-    return (round(lat, 6), round(lon, 6))
-
-
-def elevations_from_open_meteo(points):
-    """Heights (m) for a list of (lat, lon). Raises ApiError on any failure."""
-    heights = []
-    for start in range(0, len(points), BATCH_SIZE):
-        batch = points[start:start + BATCH_SIZE]
-        params = {"latitude": ",".join(str(lat) for lat, lon in batch),
-                  "longitude": ",".join(str(lon) for lat, lon in batch)}
-        data = request_json("Open-Meteo elevation", OPEN_METEO_ELEVATION, params)
-        got = data.get("elevation") if isinstance(data, dict) else None
-        if not got or len(got) != len(batch):
-            raise ApiError("Open-Meteo elevation sent an unexpected answer")
-        heights.extend(got)
-        if start + BATCH_SIZE < len(points):
-            time.sleep(1)
-    return heights
-
-
-def elevations_from_opentopodata(points):
-    """Same job with OpenTopoData (SRTM 90 m). Its limit counts requests, not points:
-    1 request/second and 1000/day, 100 points each, so a route is usually one request."""
-    heights = []
-    for start in range(0, len(points), BATCH_SIZE):
-        batch = points[start:start + BATCH_SIZE]
-        params = {"locations": "|".join(f"{lat},{lon}" for lat, lon in batch)}
-        data = request_json("OpenTopoData", OPEN_TOPO_DATA, params)
+def _elevations_open_topo_data(points: list) -> list:
+    result = []
+    for number, batch in enumerate(_batches(points, ELEVATION_BATCH)):
+        if number:
+            time.sleep(1.1)  # this service allows one request per second
+        locations = "|".join(f"{lat:.5f},{lon:.5f}" for lat, lon in batch)
+        data = _get_json(OPEN_TOPO_DATA_URL, {"locations": locations})
         results = data.get("results") if isinstance(data, dict) else None
         if not results or len(results) != len(batch):
-            raise ApiError("OpenTopoData sent an unexpected answer")
-        heights.extend(result["elevation"] for result in results)
-        if start + BATCH_SIZE < len(points):
-            time.sleep(1.1)
-    return heights
+            raise ApiError("The backup elevation service returned an unexpected answer.")
+        for item in results:
+            result.append(item.get("elevation"))
+    return result
 
 
-ELEVATION_PROVIDERS = [
-    ("Open-Meteo", elevations_from_open_meteo),
-    ("OpenTopoData", elevations_from_opentopodata),
-]
+# --------------------------------------------------------------------------- wind
+
+def get_wind_for_points(points: list) -> list:
+    """Current wind for each (lat, lon) point as (speed m/s, direction degrees it blows FROM)."""
+    result = []
+    for batch in _batches(points, WIND_BATCH):
+        params = {
+            "latitude": ",".join(f"{lat:.4f}" for lat, _ in batch),
+            "longitude": ",".join(f"{lon:.4f}" for _, lon in batch),
+            "current": "wind_speed_10m,wind_direction_10m",
+            "wind_speed_unit": "ms",
+        }
+        data = _get_json(OPEN_METEO_FORECAST_URL, params)
+        if isinstance(data, dict):  # one location comes back as an object, several as a list
+            data = [data]
+        if not isinstance(data, list) or len(data) != len(batch):
+            raise ApiError("The weather service returned an unexpected answer.")
+        for item in data:
+            current = item.get("current") or {}
+            speed = current.get("wind_speed_10m")
+            direction = current.get("wind_direction_10m")
+            if speed is None or direction is None:
+                raise ApiError("The weather service did not include wind data.")
+            result.append((float(speed), float(direction)))
+    return result
 
 
-def get_elevations(route_coords):
-    """Elevation for [lon, lat] points as {(lat, lon): metres}. Raises ApiError.
-
-    The whole list goes to ONE provider. If it fails (for example HTTP 429) the next
-    provider gets the whole list again. We never mix providers inside one route,
-    because two data sets differ by a few metres, which would corrupt the gradient
-    of any chunk whose two ends came from different sources."""
-    points = [(lat, lon) for lon, lat in route_coords]
-    problems = []
-    for name, fetch in ELEVATION_PROVIDERS:
-        try:
-            heights = fetch(points)
-            if any(height is None for height in heights):
-                raise ApiError(f"{name} has no elevation data for part of this route")
-        except ApiError as error:
-            problems.append(str(error))
-            continue
-        return {elevation_key(lat, lon): height
-                for (lat, lon), height in zip(points, heights)}
-    raise ApiError("Elevation lookup failed. " + " | ".join(problems))
+def get_wind_data(lat: float, lon: float) -> tuple:
+    """Current wind at one point: (speed m/s, direction it blows FROM)."""
+    return get_wind_for_points([(lat, lon)])[0]

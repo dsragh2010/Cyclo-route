@@ -1,107 +1,155 @@
-"""Headless GUI test (no window is shown, no network is used)."""
+"""Smoke tests for the window. They run without a screen (Qt's 'offscreen' platform) and with
+the analysis replaced by a fake, so no network is used."""
+
 import os
-import tempfile
-import unittest
-from pathlib import Path
-from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QTimer
+import pytest
+
+pytest.importorskip("PySide6")
+
 from PySide6.QtWidgets import QApplication
 
-import database
 import gui
 
-app = QApplication.instance() or QApplication([])
+
+@pytest.fixture(scope="session")
+def app():
+    application = QApplication.instance() or QApplication([])
+    application.setStyleSheet(gui.STYLE)
+    return application
 
 
-def wait_until(condition, timeout_ms=3000):
-    loop = QEventLoop()
-    elapsed = []
-
-    def check():
-        elapsed.append(1)
-        if condition() or len(elapsed) * 20 > timeout_ms:
-            loop.quit()
-
-    timer = QTimer()
-    timer.timeout.connect(check)
-    timer.start(20)
-    loop.exec()
-    timer.stop()
+@pytest.fixture
+def window(app, temp_db, monkeypatch):
+    monkeypatch.setattr(gui.MainWindow, "show_error", lambda self, title, message: self.errors.append(message))
+    win = gui.MainWindow()
+    win.errors = []
+    return win
 
 
-FAKE_SUMMARY = {
-    "results": [{"length": 500.0, "gradient": 2.0, "surface": "asphalt", "f_grav": 1.0,
-                 "f_roll": 1.0, "f_aero": 1.0, "total_force": 3.0, "time": 83.0,
-                 "energy": 1500.0}] * 3,
-    "distance": 1500.0, "energy": 4500.0, "time": 249.0, "affected": 1,
-}
-PLACES = [{"display_name": "Salem, Tamil Nadu, India", "lat": 11.65, "lon": 78.16}]
+def settle(app, win):
+    """Wait for background threads, then let Qt deliver their queued signals to the window."""
+    for thread in list(win._threads):
+        thread.wait(5000)
+    app.processEvents()
 
 
-class GuiTests(unittest.TestCase):
-    def setUp(self):
-        # each test gets its own empty database, so the real data/ folder is never touched
-        self.tmp = tempfile.TemporaryDirectory()
-        self.patches = [
-            mock.patch.object(database, "DATA_DIR", Path(self.tmp.name)),
-            mock.patch.object(database, "DB_PATH", os.path.join(self.tmp.name, "test.db")),
-        ]
-        for p in self.patches:
-            p.start()
-        database.create_tables()
-        self.window = gui.MainWindow()
-
-    def tearDown(self):
-        for worker in list(self.window.workers):
-            worker.wait()
-        for p in self.patches:
-            p.stop()
-        self.tmp.cleanup()
-
-    def test_surface_dropdown_has_all_surfaces(self):
-        self.assertEqual(self.window.surface_box.count(), len(gui.SURFACE_CRR))
-
-    def test_search_fills_dropdown_without_blocking(self):
-        with mock.patch.object(gui, "geocode_fuzzy", return_value=PLACES):
-            self.window.start_input.lineEdit().setText("Salm")
-            with mock.patch.object(self.window.start_input, "showPopup"):
-                self.window.search_places(self.window.start_input)
-                wait_until(lambda: self.window.start_input.count() > 0)
-        self.assertEqual(self.window.start_input.currentData(), PLACES[0])
-
-    def test_analysis_runs_in_background_and_fills_results(self):
-        self.window.start_input.addItem("A", PLACES[0])
-        self.window.end_input.addItem("B", PLACES[0])
-        with mock.patch.object(gui, "analyse_route", return_value=(FAKE_SUMMARY, None)):
-            self.window.on_analyse()
-            self.assertFalse(self.window.analyse_button.isEnabled())  # busy while running
-            wait_until(lambda: self.window.table.rowCount() == 3)
-        self.assertTrue(self.window.analyse_button.isEnabled())
-        self.assertEqual(self.window.distance_value.text(), "1.5 km")
-        self.assertIn("1 chunk", self.window.affected_label.text())
-
-    def test_analysis_error_is_shown_and_button_recovers(self):
-        self.window.start_input.addItem("A", PLACES[0])
-        self.window.end_input.addItem("B", PLACES[0])
-        with mock.patch.object(gui, "analyse_route", return_value=(None, "Wind lookup failed")), \
-                mock.patch.object(gui.QMessageBox, "warning") as warning:
-            self.window.on_analyse()
-            wait_until(lambda: warning.called)
-        self.assertTrue(self.window.analyse_button.isEnabled())
-        self.assertEqual(warning.call_args[0][2], "Wind lookup failed")
-
-    def test_crash_in_worker_is_reported(self):
-        self.window.start_input.addItem("A", PLACES[0])
-        self.window.end_input.addItem("B", PLACES[0])
-        with mock.patch.object(gui, "analyse_route", side_effect=RuntimeError("boom")), \
-                mock.patch.object(gui.QMessageBox, "critical") as critical:
-            self.window.on_analyse()
-            wait_until(lambda: critical.called)
-        self.assertTrue(self.window.analyse_button.isEnabled())
+PLACE_A = {"display_name": "Alpha, Somewhere", "lat": 10.0, "lon": 78.0}
+PLACE_B = {"display_name": "Beta, Somewhere", "lat": 10.1, "lon": 78.1}
 
 
-if __name__ == "__main__":
-    unittest.main()
+def fake_result():
+    chunk = {
+        "length": 500.0, "gradient": 1.5, "surface": "waterlogged", "wind_speed": 3.0, "v_bike": 3.3,
+        "power": 120.0, "time_s": 150.0, "notes": ["Waterlogged or flooded"], "lat": 10.05, "lon": 78.05,
+    }
+    return {
+        "start": PLACE_A, "end": PLACE_B, "route_id": 1, "run_at": None, "chunks": [chunk, dict(chunk)],
+        "totals": {"distance_m": 1000.0, "energy_j": 54000.0, "time_s": 300.0, "avg_power_w": 180.0, "climb_m": 12.0},
+        "profile": [(0.0, 5.0), (500.0, 10.0), (1000.0, 17.0)], "warnings": ["Wind data unavailable - assumed calm."],
+    }
+
+
+def test_analyse_fills_tiles_table_and_warning(app, window, monkeypatch):
+    monkeypatch.setattr(gui, "analyse_route", lambda *a, **k: fake_result())
+    window.start_input.set_place(PLACE_A)
+    window.end_input.set_place(PLACE_B)
+    window.on_analyse()
+    assert not window.analyse_button.isEnabled()  # disabled while the thread runs
+    settle(app, window)
+    assert window.analyse_button.isEnabled()
+    assert window.tile_distance.value.text() == "1.0 km"
+    assert window.tile_energy.value.text() == "54 kJ"
+    assert window.table.rowCount() == 2
+    assert window.table.item(0, 8).text() == "Waterlogged or flooded"
+    assert not window.warning_label.isHidden()
+    assert window._bias == (10.0, 78.0)
+    assert window.profile.grab().width() > 0  # painting the profile does not crash
+
+
+def test_failed_analysis_shows_message_and_reenables_button(app, window, monkeypatch):
+    def broken(*args, **kwargs):
+        raise gui.ApiError("No internet connection, or the server cannot be reached.")
+
+    monkeypatch.setattr(gui, "analyse_route", broken)
+    window.start_input.set_place(PLACE_A)
+    window.end_input.set_place(PLACE_B)
+    window.on_analyse()
+    settle(app, window)
+    assert window.errors == ["No internet connection, or the server cannot be reached."]
+    assert window.analyse_button.isEnabled()
+
+
+def test_unexpected_error_is_reported_not_crashing(app, window, monkeypatch):
+    def bug(*args, **kwargs):
+        raise KeyError("oops")
+
+    monkeypatch.setattr(gui, "analyse_route", bug)
+    window.start_input.set_place(PLACE_A)
+    window.end_input.set_place(PLACE_B)
+    window.on_analyse()
+    settle(app, window)
+    assert "Unexpected error" in window.errors[0]
+
+
+def test_empty_inputs_are_rejected(app, window):
+    window.on_analyse()
+    assert window.errors and window.analyse_button.isEnabled()
+
+
+def test_place_search_fills_dropdown(app, window, monkeypatch):
+    monkeypatch.setattr(gui, "search_places", lambda text, bias=None: [PLACE_A, PLACE_B])
+    window.start_input.combo.setEditText("alph")
+    window.start_input.search()
+    settle(app, window)
+    assert window.start_input.combo.count() == 2
+    assert window.start_input.value() == PLACE_A
+    window.start_input.combo.setEditText("something typed later")
+    assert window.start_input.value() == "something typed later"  # no longer matches a picked place
+
+
+def test_local_knowledge_flow(app, window, monkeypatch):
+    monkeypatch.setattr(gui, "analyse_route", lambda *a, **k: fake_result())
+    window.start_input.set_place(PLACE_A)
+    window.end_input.set_place(PLACE_B)
+    window.on_analyse()
+    settle(app, window)
+
+    window.table.selectRow(1)
+    window.on_report_chunk()
+    assert window.tabs.currentIndex() == 1
+    window.kn_note.setText("flooded after rain")
+    window.on_save_knowledge()
+    assert window.kn_table.rowCount() == 1
+    assert window.kn_table.item(0, 2).text() == "flooded after rain"
+    assert window.kn_table.item(0, 7).text() == "Yes"
+
+    window.kn_table.selectRow(0)
+    window.on_toggle_knowledge()
+    assert window.kn_table.item(0, 7).text() == "No"
+
+
+def test_save_report_needs_a_chosen_place(app, window):
+    window.kn_place.combo.setEditText("typed but never searched")
+    window.on_save_knowledge()
+    assert window.kn_table.rowCount() == 0
+
+
+def test_history_tab_lists_runs(app, window):
+    import database
+    route_id = database.insert_route("A to B", "A", "B")
+    database.insert_segment_logs([{
+        "route_id": route_id, "chunk_index": 0, "length": 500.0, "gradient": 1.0, "surface": "asphalt",
+        "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
+        "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0}])
+    window.refresh_history()
+    assert window.history_table.rowCount() == 1
+    assert window.history_table.item(0, 1).text() == "A to B"
+
+
+def test_helpers():
+    assert gui.format_duration(143 * 60) == "2 h 23 min"
+    assert gui.format_duration(30 * 60) == "30 min"
+    assert gui.pretty("paving_stones") == "Paving stones"
