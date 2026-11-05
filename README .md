@@ -14,13 +14,19 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-41CD52?logo=qt&logoColor=white&style=for-the-badge)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white&style=for-the-badge)
 ![uv](https://img.shields.io/badge/Environment-uv-DE5FE9?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-40%20passing-2EA44F?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-62%20passing-2EA44F?style=for-the-badge)
 
-![Oracle Linux](https://img.shields.io/badge/Oracle%20Linux%2010.2-tested-F80000?logo=oracle&logoColor=white&style=flat-square)
+![Oracle Linux](https://img.shields.io/badge/Oracle%20Linux%2010.2-primary%20platform-F80000?logo=oracle&logoColor=white&style=flat-square)
 ![Debian](https://img.shields.io/badge/Debian%20%2F%20Ubuntu-commands%20provided-A81D33?logo=debian&logoColor=white&style=flat-square)
 ![Fedora](https://img.shields.io/badge/Fedora-commands%20provided-51A2DA?logo=fedora&logoColor=white&style=flat-square)
 
+<br>
 
+<img src="docs/screenshot.png" alt="CycloRoute Analyse tab: summary tiles, elevation profile and a per-chunk table" width="880">
+
+<sub>The Analyse tab after analysing a route from Chennai to Chengalpattu: summary tiles, elevation profile and the per-chunk table.</sub>
+
+<br>
 
 [**Quick start**](#quick-start) · [**Objective**](#s1) · [**Problem**](#s2) · [**Solution**](#s3) · [**Limitations**](#s4) · [**Software**](#s5) · [**Concepts**](#s6) · [**Bibliography**](#s8) · [**Replicate it**](#s9)
 
@@ -34,11 +40,11 @@
 |---|---|
 | 🎯 **What it answers** | How much *energy* and *time* a cycling route costs, not only how long it is |
 | 🧩 **How** | The route is cut into ≈ 500 m chunks; gravity, rolling resistance and wind-adjusted air drag are computed for each |
-| 📌 **Local knowledge** | Riders can flag a place (for example "waterlogged") and the affected chunks switch surface |
-| 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work |
-| 🖥️ **Interface** | PySide6 desktop app; slow network calls run on a background thread, so the window never freezes |
+| 📌 **Local knowledge** | Riders can flag a place (for example "waterlogged"); chunks near it switch to a worse surface and a lower speed |
+| 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work; export to CSV in one click |
+| 🖥️ **Interface** | PySide6 desktop app with Analyse, Local knowledge and History tabs; slow network calls run on a background thread, so the window never freezes |
 | 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340) |
-| ✅ **Quality** | 40 offline unit tests: the network is mocked and a temporary database is used |
+| ✅ **Quality** | 62 offline tests (pytest): the network is mocked and a temporary database is used |
 
 <br>
 
@@ -51,11 +57,11 @@
 | **Guide / supervisor** | *[name of your senior or guide]* |
 | **Institution / course** | *[institution, department, course]* |
 | **Submission** | *[month and year]* |
-| **Developed and tested on** | Oracle Linux Server 10.2 (UEK kernel 6.12, GNOME 47 on Wayland) |
+| **Developed on** | Oracle Linux Server 10.2 (UEK kernel 6.12, GNOME 47 on Wayland) |
 | **Setup commands provided for** | Oracle Linux 10 · Debian-based · Fedora-based (see [Section 9](#s9)) |
 
 > [!IMPORTANT]
-> The program was **developed and tested on Oracle Linux 10.2 only**. Section 9 also gives setup
+> The program was **developed on Oracle Linux 10.2 only**. Section 9 also gives setup
 > commands for **Debian-based** and **Fedora-based** systems. Those follow each distribution's own
 > package names but were **not tested by the author**. Package names differ between distributions,
 > so read the warning at the start of Section 9 before copying any command.
@@ -71,7 +77,7 @@ sudo dnf install git unzip xcb-util-cursor            # OS packages (Step 1 expl
 curl -LsSf https://astral.sh/uv/install.sh | sh       # install uv, then open a NEW terminal
 cd ~/PycharmProjects/Cycloroute                       # the project folder (capital C)
 uv sync --locked                                      # create .venv with the exact locked versions
-uv run python -m unittest discover -s tests -t .      # 40 tests, all should pass
+uv run pytest                                         # 62 tests, all should pass
 uv run main.py                                        # start the application
 ```
 
@@ -107,7 +113,7 @@ user, the application must:
    slopes, rolling resistance of the surface, aerodynamic drag including the effect of wind), and
    from them the power, time and energy needed.
 3. **Use local knowledge** supplied by users (for example "this road is waterlogged after rain") to
-   change the assumed surface of the affected segments.
+   change the assumed surface and speed of the affected segments.
 4. **Store** every analysis in a local SQLite database, so that a dataset for future predictive work
    is built up over time.
 5. **Present** everything in a clean graphical interface.
@@ -168,13 +174,13 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    A["📍 Place names"] --> B["Geocode<br/>Photon"]
-    B --> C["Route<br/>OSRM"]
+    A["📍 Place names"] --> B["Place search<br/>Photon, then<br/>Nominatim"]
+    B --> C["Route<br/>bicycle server,<br/>OSRM fallback"]
     C --> D["Thin to<br/>every 3rd point"]
     D --> E["Chunk boundaries<br/>about 500 m"]
     E --> F["Elevation at boundaries<br/>Open-Meteo, then<br/>OpenTopoData"]
     F --> G["Chunks<br/>length, bearing,<br/>gradient"]
-    G --> H["Local reports<br/>surface per chunk"]
+    G --> H["Local knowledge<br/>surface and speed<br/>per chunk"]
     H --> I["Wind every 5 km<br/>Open-Meteo"]
     I --> J["Physics per chunk<br/>forces, time,<br/>energy, power"]
     J --> K[("SQLite log")]
@@ -185,13 +191,15 @@ flowchart LR
 <summary>Plain-text version of the pipeline (for viewers that do not draw diagrams)</summary>
 
 ```
-place names ─► geocode (Photon) ─► route (OSRM, "bicycle" profile requested)
+place names ─► search (Photon, Nominatim as backup) ─► route (FOSSGIS bicycle server, OSRM demo as backup)
       ─► thin to every 3rd point ─► choose chunk boundaries (~500 m)
       ─► elevation at the boundary points only
          (Open-Meteo, automatic fail-over to OpenTopoData)
-      ─► chunks: length, bearing, gradient ─► apply active local reports (surface per chunk)
-      ─► wind every 5 km (Open-Meteo) ─► forces, time, energy and power per chunk
-      ─► log all chunks to SQLite ─► summary cards + per-chunk table in the GUI
+      ─► chunks: length, bearing, gradient (clamped to ±20 %)
+      ─► wind every 5 km (Open-Meteo; calm wind and a warning if it fails)
+      ─► apply active local knowledge (surface and speed per chunk)
+      ─► forces, time, energy and power per chunk
+      ─► log all chunks to SQLite ─► summary tiles, elevation profile and per-chunk table in the GUI
 ```
 
 </details>
@@ -200,20 +208,20 @@ place names ─► geocode (Photon) ─► route (OSRM, "bicycle" profile reques
 
 | Feature | What it does |
 |---|---|
-| ⚙️ **Physics engine** (`physics.py`) | Gravitational resistance, rolling resistance for 10 surface types, aerodynamic drag using the wind component along the direction of travel, great-circle distance and compass bearing. No input/output, so it is fully testable. |
-| 🧮 **Route analysis** (`analysis.py`) | Builds chunks, merges the physics with live wind data, applies local reports and records results. |
-| 📌 **Local reports** | A user records a place, a surface and a note. Chunks starting within 300 m of an active report use that surface. Resolved reports are kept (`is_active = 0`), never deleted, so history is preserved. |
-| 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. |
-| 🖥️ **Responsive GUI** (`gui.py`) | Two tabs (Analysis, Local reports). Slow network calls run on a background `QThread`, so the window never freezes. Web-service errors are shown with the service's own explanation. |
-| 📉 **API budget control** | Elevation only at chunk boundaries, wind once per 5 km, route caching, and elevation fail-over to a second provider (see 3.4). |
-| ✅ **Test suite** | 40 offline unit tests (physics, chunking, database, pipeline, API failures, headless GUI). The network is mocked and a temporary database is used. |
+| ⚙️ **Physics engine** (`physics.py`) | Gravitational resistance, rolling resistance (10 surfaces to choose from, plus two used by local reports), aerodynamic drag using the wind component along the direction of travel, great-circle distance and compass bearing. No input/output, so it is fully testable. |
+| 🧮 **Route analysis** (`analysis.py`) | Builds chunks, merges the physics with wind data, applies local knowledge, saves the results and returns everything the interface shows. If the weather service fails it continues with calm wind and a warning; a database failure never loses the results. |
+| 📌 **Local knowledge** | A user records a place, a problem type (waterlogged, potholes, loose gravel, roadworks), a radius and a note. Chunks within the radius get a worse surface (never a better one) and a lower speed. Resolved reports are kept (`is_active = 0`), never deleted, so history is preserved. |
+| 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. The History tab summarises the runs and exports the table to CSV. |
+| 🖥️ **Responsive GUI** (`gui.py`) | Three tabs (Analyse, Local knowledge, History), an elevation profile and a shortcut to report a problem on a selected chunk. Place search and analysis run on a background `QThread`, so the window never freezes. Every failure (no internet, rate limit, place not found) gets its own plain-language message. |
+| 📉 **API budget control** | Elevation only at chunk boundaries, wind once per 5 km, route caching, short retries on busy answers, and elevation fail-over to a second provider (see 3.4). |
+| ✅ **Test suite** | 62 offline `pytest` tests (physics, database, analysis, API failures, headless GUI). The network is mocked and a temporary database is used. |
 
 ### 3.4 Design decision worth explaining: the API call budget
 
 The free Open-Meteo service allows 600 calls per minute, 5,000 per hour and 10,000 per day, and counts
 **every coordinate in a request as one call**. The first version sent every route point for elevation
 and every chunk for wind, about 340 calls for a 40 km route, which triggered HTTP 429 (too many
-requests). The fix has three parts:
+requests). The fix has four parts:
 
 1. A chunk's gradient needs only the heights at its two ends, so elevation is requested **at chunk
    boundaries only**.
@@ -222,6 +230,10 @@ requests). The fix has three parts:
 3. If Open-Meteo still refuses, the **whole** route is re-requested from OpenTopoData (whose limit
    counts requests, not points). Providers are **never mixed inside one route**, because two
    elevation datasets differ by a few metres, which would distort the gradient where they meet.
+4. Public servers sometimes answer "busy" (HTTP 429, 502, 503 or 504). Each request is retried twice, after
+   2 s and 4 s, before an error is shown. Elevation requests are sent in batches of 100 points, the
+   maximum both providers accept. The route needs about 3 web requests in total; the budget above counts
+   coordinates, because that is how Open-Meteo counts.
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
 
@@ -233,8 +245,10 @@ requests). The fix has three parts:
 
 ### Modelling limitations
 
-- **Constant speed.** The rider's speed is one fixed input. Acceleration, braking, junctions, traffic
-  lights and rest stops are not modelled.
+- **Constant speed.** The rider's speed is one fixed input (in km/h in the interface). The only change is
+  that a local-knowledge report slows the affected chunks to a fraction of that speed. Acceleration, braking,
+  junctions, traffic lights and rest stops are not modelled.
+- **Steep ramps are under-estimated.** The gradient of every chunk is limited to ±20 %.
 - **Downhill is free coasting.** Pedal force is `max(total force, 0)`: a downhill chunk costs zero
   energy, and braking losses and a maximum safe speed are ignored.
 - **Mechanical work only.** Results are work done against resistive forces. Drivetrain efficiency and
@@ -253,32 +267,37 @@ requests). The fix has three parts:
 - **Wind is a snapshot.** It uses the *current* value at the moment of analysis, not the forecast for
   a later departure time. It is sampled every 5 km, uses the 10 m wind height, and ignores gusts and
   shelter from buildings and trees.
-- **Elevation resolution is about 90 m**, so short steep ramps, bridges and underpasses are smoothed.
-  The last chunk of a route can be shorter than 500 m, and its gradient is then noisier.
+- **Elevation resolution is about 90 m**, so short steep ramps, bridges and underpasses are smoothed. A
+  leftover shorter than 250 m at the end of a route is merged into the previous chunk. Gradients are
+  clamped to ±20 %, because elevation noise over a short chunk could otherwise produce impossible slopes.
 - **Surface is not known from the map data.** The whole route uses one user-chosen surface, refined
   only by local reports.
-- **Local reports are simple.** A report affects a chunk if it lies within 300 m of the chunk's
-  *start point*. Reports are not moderated or verified, and they live in one local database (no
-  sharing between users).
+- **Local reports are simple.** A report affects a chunk if the chunk's midpoint lies within the report's
+  radius plus half the chunk length. Each problem type has a fixed surface and speed factor (waterlogged 0.6,
+  potholes 0.75, loose gravel 0.8, roadworks 0.5) chosen as reasonable estimates, not measured. Reports are
+  not moderated or verified, and they live in one local database (no sharing between users).
 - **Only one route is analysed.** Comparison of alternative routes (planned for Day 5) was left out
   deliberately to keep the scope achievable.
 
 > [!WARNING]
-> **Routing profile must be verified.** The application requests the `bicycle` profile from the public
-> OSRM demo server. That server's profile support has changed over time, and older documentation says
-> it served only car routing. Check it yourself with this command, which prints the route distance for
-> both profiles:
+> **Routing profile must be verified.** The application first asks the FOSSGIS routing server, which runs
+> OSRM with a bicycle profile, and falls back to the OSRM public demo server only if the first one fails or
+> finds no route (the fallback is written to `data/cycloroute.log`). The demo server's profile support has
+> changed over time, and older documentation says it served only car routing, so a route that came from the
+> fallback may be a car route. Check the first server yourself with this command, which prints the route
+> distance from the bicycle server and from the demo server's car data (the word `driving` in the first
+> address is only a placeholder; that server picks its profile from `routed-bike` in the path):
 >
 > ```bash
-> for p in bicycle driving; do curl -s "https://router.project-osrm.org/route/v1/$p/80.2707,13.0827;79.9757,12.6819?overview=false" | grep -o '"distance":[0-9.]*' | head -1; done
+> for u in https://routing.openstreetmap.de/routed-bike/route/v1/driving https://router.project-osrm.org/route/v1/driving; do curl -s "$u/80.2707,13.0827;79.9757,12.6819?overview=false" | grep -o '"distance":[0-9.]*' | head -1; done
 > ```
 >
-> If both numbers are identical, the server ignored the profile and returned a car route. In that case
-> use a routing server that offers a real bicycle profile, or self-host OSRM with the bicycle profile.
+> A cycling route normally differs from the car route. If both numbers are identical, treat the routing as
+> car-like and use, or self-host, a server with a real bicycle profile.
 
 ### Service and licence limitations
 
-- **Free public services can limit or fail.** The OSRM demo, Open-Meteo, OpenTopoData, Photon and
+- **Free public services can limit or fail.** The FOSSGIS routing server, the OSRM demo, Open-Meteo, OpenTopoData, Photon and
   Nominatim have rate limits, no uptime guarantee and non-commercial terms. Errors are reported
   clearly and results are cached, but a self-hosted stack would remove the dependency.
 - **Attribution.** Open-Meteo data is licensed CC BY 4.0 and OpenStreetMap data under ODbL; both ask
@@ -286,21 +305,22 @@ requests). The fix has three parts:
 
 ### Software limitations
 
-- No map view (results are a table and summary cards), English interface only, no installer (the
-  project is run with `uv`).
-- Developed and tested on **Oracle Linux 10.2 only**. The Debian-based and Fedora-based commands are
-  untested by the author, and Windows and macOS were not tried.
-- Three tables from the original Day 1 design (`segments`, `conditions`, `local_knowledge`) remain in
-  the schema with working functions, but the current interface does not write to them.
-- `numpy` and `pandas` are declared dependencies from the original plan but are **not imported** by the
-  current code. All numerical work uses Python's `math` module.
+- No map view (results are summary tiles, an elevation profile and a table), English interface only, no
+  installer (the project is run with `uv`).
+- Developed on **Oracle Linux 10.2**. The Debian-based and Fedora-based commands are untested by the author,
+  and Windows and macOS were not tried.
+- The `segments` and `conditions` tables from the original Day 1 design remain in the schema with working
+  functions (covered by tests), but the analysis writes only to `routes` and `segment_logs`, which already hold
+  the same per-chunk inputs, including the wind snapshot.
+- `numpy` is a declared dependency from the original plan but is **not imported**. `pandas` is imported only
+  by the CSV export (`database.export_logs_csv`). All numerical work uses Python's `math` module.
 
 ### Future work
 
-Wind forecast for the departure time · surface data from OpenStreetMap tags · a map widget with the
-route coloured by gradient or power · an acceleration and braking model · calibration against
-power-meter data · a predictive model trained on `segment_logs` · shared local reports · packaging as an
-installable application.
+Wind forecast for the departure time · surface data from OpenStreetMap tags · a saved "home" location for
+place search (today results are biased towards the start of your last analysis) · a map widget with the route
+coloured by gradient or power · an acceleration and braking model · calibration against power-meter data · a
+predictive model trained on `segment_logs` · shared local reports · packaging as an installable application.
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
 
@@ -331,7 +351,8 @@ installable application.
 | `PySide6` | 6.12.0 | Qt 6 bindings: windows, tabs, tables, threads, signals | ✅ Yes (`gui.py`, `main.py`) |
 | `requests` | 2.34.2 | HTTP client for all web services | ✅ Yes (`api_handler.py`) |
 | `numpy` | 2.5.4 | Numerical arrays (planned for vector mathematics) | ❌ **No**, declared only |
-| `pandas` | 3.0.6 | Tabular data (planned for data organisation) | ❌ **No**, declared only |
+| `pandas` | 3.0.6 | Tabular data: reads `segment_logs` and writes the CSV export | ✅ Yes (`database.py`, CSV export only) |
+| `pytest` | development dependency, version in `uv.lock` | Test runner: fixtures, `monkeypatch`, temporary folders | ✅ Yes (`tests/`, `conftest.py`) |
 
 **Installed automatically** as dependencies of the packages above:
 
@@ -349,19 +370,21 @@ installable application.
 | `python-dateutil` | 2.9.0.post0 | `pandas`: date handling |
 | `six` | 1.17.0 | `python-dateutil`: Python 2/3 compatibility helpers |
 | `tzdata` | 2026.5 | `pandas`: time-zone database |
+| `pluggy`, `iniconfig`, `packaging`, `pygments` | see `uv.lock` | `pytest`: plugin system, config parsing, version handling, readable output |
 
 **Python standard library modules used:** `sqlite3` (database), `math` (trigonometry and physics
-formulas), `json` (route cache), `os` and `pathlib` (file paths), `time` (pauses between API calls),
-`datetime` (timestamps), `typing` (type hints), `sys` (application start), and for the tests
-`unittest`, `unittest.mock` and `tempfile`.
+formulas), `json` (route cache), `pathlib` (file paths), `time` (pauses and retries between API calls),
+`datetime` (timestamps), `contextlib` (the database connection context manager), `logging` (log file) and
+`sys` (application start). The tests use `pytest`.
 
 ### 5.3 External web services and data
 
 | Service | Used for | Notes |
 |---|---|---|
-| 🔎 **Photon** (Komoot) | Typo-tolerant place search in the GUI | Returns candidates for a dropdown |
-| 🔎 **Nominatim** (OpenStreetMap) | Alternative geocoder used by the command-line test (`analysis.main`) | Needs a User-Agent and about 1 request per second |
-| 🧭 **OSRM** public demo server | Cycling route geometry (GeoJSON) | `bicycle` profile requested; see the warning in Section 4 |
+| 🔎 **Photon** (Komoot) | Typo-tolerant place search (first choice) | Returns candidates for a dropdown |
+| 🔎 **Nominatim** (OpenStreetMap) | Exact place search, used when Photon finds nothing or fails | Needs a User-Agent and about 1 request per second |
+| 🧭 **FOSSGIS OSRM** (bicycle) | Cycling route geometry (GeoJSON), first choice | Public server hosted by FOSSGIS e.V.; see the warning in Section 4 |
+| 🧭 **OSRM** public demo server | Fallback router if the first server fails | Profile support has changed over time; see the warning in Section 4 |
 | 🌬️ **Open-Meteo** forecast API | Current wind speed and direction (m/s) | Free tier, non-commercial, CC BY 4.0 |
 | ⛰️ **Open-Meteo** elevation API | Elevation (first provider) | Counts each coordinate as one call |
 | ⛰️ **OpenTopoData** (SRTM 90 m) | Elevation fail-over provider | 100 points per request, 1 request per second, 1,000 per day |
@@ -436,13 +459,19 @@ The route totals are the sums of distance, time and energy over all chunks.
 - **Relational model** with primary keys, foreign keys and `NOT NULL` constraints.
 - **Parameterised queries** (`?` placeholders, never string formatting) to prevent SQL injection.
 - **Transactions and atomicity.** `executemany` inside one connection and one commit means a run is
-  logged completely or not at all.
+  logged completely or not at all. A small context manager (`get_connection`) commits when its block
+  succeeds, rolls back when it fails and always closes the connection.
 - **Soft delete.** Resolved local reports are marked `is_active = 0` instead of being deleted.
 - **Run grouping.** One shared timestamp per analysis run groups its rows.
 - **Dataset design for machine learning.** `segment_logs` stores inputs and outputs side by side, one
   row per chunk per run.
-- **Schema evolution.** `CREATE TABLE IF NOT EXISTS` does not change an existing table; a column added
-  later needs `ALTER TABLE` or a fresh table.
+- **Schema evolution.** `CREATE TABLE IF NOT EXISTS` does not change an existing table. Missing columns are
+  added with `ALTER TABLE`; where a constraint has to be loosened (`segment_id NOT NULL`), SQLite cannot do it
+  in place, so `local_knowledge` is rebuilt: rename, create, copy the rows, drop. A test starts from an
+  old-format table to prove that the upgrade keeps its rows.
+- **Joins and aggregation.** The History tab uses `LEFT JOIN` and `GROUP BY` with `SUM`, `COUNT` and `AVG` to
+  turn chunk rows back into one summary row per run.
+- **Foreign-key enforcement.** `PRAGMA foreign_keys = ON` is switched on for every connection.
 
 ### 6.5 Software engineering concepts
 
@@ -451,16 +480,22 @@ The route totals are the sums of distance, time and energy over all chunks.
 - **Web APIs and HTTP.** GET requests, query parameters, JSON as nested dictionaries and lists, status
   codes (200 and 429), timeouts and User-Agent headers.
 - **Error handling.** `try`/`except` for network failures plus a separate status-code check, because a
-  "successful" connection can still carry an error response. A custom `ApiError` carries a
-  user-readable message from the lowest level to the dialog box.
+  "successful" connection can still carry an error response. A family of custom exceptions (`ApiError` and
+  its subclasses `NoInternetError`, `RateLimitError`, `PlaceNotFoundError`) carries a user-readable message
+  from the lowest level to the dialog box, and busy answers (429, 502, 503, 504) are retried after a pause.
 - **Caching** of route and elevation data to avoid repeated calls.
 - **Rate limiting, call budgeting and fail-over redundancy** between two providers, with a rule
   against mixing data sources inside one route.
 - **Event-driven GUI programming.** Widgets, layouts, signals and slots, and a stylesheet for appearance.
 - **Concurrency.** A `QThread` worker runs slow network calls so the GUI thread stays responsive.
   Results return through signals, because widgets must only be touched from the GUI thread.
-- **Automated testing.** Unit tests, mocking of network calls, a temporary database per test, and a
-  headless (offscreen) GUI test.
+- **Automated testing.** 62 `pytest` tests with a fixture (`temp_db`) that gives every test its own empty
+  database, `monkeypatch` to replace the network and file paths, and headless (offscreen) GUI tests that run
+  the real window with the analysis replaced by a fake.
+- **Graceful degradation.** If the weather service fails, the analysis continues with calm wind and a visible
+  warning; if saving to the database fails, the results are still shown.
+- **Logging.** The `logging` module writes to the console and to `data/cycloroute.log`. Unexpected errors are
+  logged with their traceback and shown to the user as a short message.
 - **Reproducible environments.** A virtual environment and a lock file (`uv.lock`) pin every package version.
 - **Version control.** Generated data (database, cache) is kept out of Git.
 
@@ -474,15 +509,16 @@ The route totals are the sums of distance, time and energy over all chunks.
 
 ```
 Cycloroute/
-├── main.py         starts the app, creates the database tables, shows the window
-├── gui.py          PySide6 window: Analysis tab, Local reports tab, background Worker thread
-├── analysis.py     builds chunks and runs the whole pipeline (analyse_route)
+├── main.py         starts the app, sets up logging, creates the database tables, shows the window
+├── gui.py          PySide6 window: Analyse, Local knowledge and History tabs, elevation profile, background TaskThread
+├── analysis.py     builds chunks, applies local knowledge and runs the whole pipeline (analyse_route)
 ├── physics.py      force and geometry calculations, no input/output
-├── api_handler.py  all network calls (wind, geocoding, routing, elevation) and ApiError
-├── database.py     all SQLite reads and writes
-├── tests/          40 offline unit tests (physics, pipeline, API failures, database, GUI)
+├── api_handler.py  all network calls (place search, routing, elevation, wind) and the ApiError family
+├── database.py     all SQLite reads and writes, schema creation and upgrade, CSV export
+├── conftest.py     shared pytest fixture: a temporary database and route cache for every test
+├── tests/          62 offline tests: physics, database, analysis, api_handler, gui
 ├── docs/           screenshot used in this README
-├── data/           cycloroute.db and route_cache.json are created here at run time
+├── data/           cycloroute.db, route_cache.json and cycloroute.log are created here at run time
 └── pyproject.toml, uv.lock, README.md
 ```
 
@@ -490,18 +526,21 @@ Cycloroute/
 
 | Table | Columns |
 |---|---|
-| `local_reports` | id, label, lat, lon, surface, note, reported_at, is_active |
-| `routes` | id, name, start_point, end_point (one row per analysis run) |
+| `routes` | id, name, start_point, end_point (one row per distinct trip; analysing the same trip again reuses the row) |
+| `local_knowledge` | id, segment_id (optional), lat, lon, radius_m, kind, note, reported_at, is_active |
 | `segment_logs` | id, route_id, chunk_index, length, gradient, surface, wind_speed, wind_direction, rider_mass, v_bike, force_gravity, force_rolling, force_aero, power, time_s, logged_at |
 
-Tables from the original design that are kept with their functions but not written by the current
-interface: `segments`, `conditions`, `local_knowledge`.
+Tables from the original design that are kept with their functions but not written by the analysis:
+`segments` and `conditions`.
 
-**Using the application.** In the **Analysis** tab, type a start place, press Enter and choose it from
-the list; do the same for the destination; choose the default surface, rider mass and speed, then press
-*Analyse route*. Distance, energy and time appear above a per-chunk table. In the **Local reports** tab,
-search a place, choose its surface, add a note and press *Add report*; select a report and use
-*Resolve / reactivate* when the problem is gone or returns.
+**Using the application.** In the **Analyse** tab, type a start place, press Enter (or *Find*) and choose it
+from the list; do the same for the destination; choose the road surface, rider mass and riding speed (km/h),
+then press *Analyse route*. Distance, energy, time, average power and total climb appear as tiles, with an
+elevation profile and a per-chunk table below; chunks affected by a local report are highlighted. To report a
+problem, select a table row and press *Report issue on selected chunk*, or open the **Local knowledge** tab,
+find a place, choose the problem type and radius, add a note and press *Save report*. Select a report and use
+*Mark resolved / active again* when the problem is gone or returns. Reports apply to the next analysis. The
+**History** tab lists every past run and can export the whole log to CSV.
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
 
@@ -532,7 +571,8 @@ search a place, choose its surface, add a note and press *Add report*; select a 
    ACM SIGSPATIAL International Conference on Advances in Geographic Information Systems*, 513–516.
    https://doi.org/10.1145/2093973.2094062
 8. Project OSRM. *Demo server* (usage policy and profiles).
-   https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server
+   https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server ; FOSSGIS e.V. *OpenStreetMap routing
+   service*. https://routing.openstreetmap.de
 9. Farr, T. G., et al. (2007). The Shuttle Radar Topography Mission. *Reviews of Geophysics, 45*(2),
    RG2004. https://doi.org/10.1029/2005RG000183
 10. Zippenfenig, P. (2023). *Open-Meteo.com Weather API* [Computer software]. Zenodo.
@@ -545,7 +585,8 @@ search a place, choose its surface, add a note and press *Add report*; select a 
 **Software, libraries and tools**
 
 14. Python Software Foundation. *Python 3 documentation* (`sqlite3`, `math`, `json`, `pathlib`,
-    `unittest`, `unittest.mock`). https://docs.python.org/3/
+    `contextlib`, `logging`). https://docs.python.org/3/ ; Krekel, H., et al. *pytest documentation*.
+    https://docs.pytest.org
 15. Owens, M., & Allen, G. (2010). *The Definitive Guide to SQLite* (2nd ed.). Apress. Also: SQLite
     documentation, https://www.sqlite.org/docs.html
 16. The Qt Company. *Qt for Python (PySide6) documentation*. https://doc.qt.io/qtforpython-6/ ; *Threads
@@ -590,7 +631,7 @@ search a place, choose its surface, add a note and press *Add report*; select a 
 > [!WARNING]
 > **Read this before copying any command.**
 >
-> - Only **Oracle Linux 10.2** was used to develop and test this project. The **Debian-based** and
+> - Only **Oracle Linux 10.2** was used to develop this project. The **Debian-based** and
 >   **Fedora-based** commands below use those distributions' documented package names but have **not
 >   been tested by the author**.
 > - **Package names and package managers differ between distributions** (`dnf`, `apt`). Never run a
@@ -614,7 +655,7 @@ search a place, choose its surface, add a note and press *Add report*; select a 
 ### Step 1 · Prepare the operating system (choose **one** of the three)
 
 <details open>
-<summary><b>🔴 Oracle Linux 10</b> (tested)</summary>
+<summary><b>🔴 Oracle Linux 10</b> (primary platform)</summary>
 
 <br>
 
@@ -787,12 +828,15 @@ uv sync --locked
 ### Step 5 · Run the tests, then the application
 
 ```bash
-uv run python -m unittest discover -s tests -t .
+uv run pytest
 uv run main.py
 ```
 
-All 40 tests should pass (the last lines of the output read `Ran 40 tests` and `OK`). The first run creates
-`data/cycloroute.db`. The first analysis of a new route needs internet access.
+All 62 tests should pass (the last line of the output reads `62 passed`). `pytest` is a development
+dependency, so `uv sync` installs it; if it is missing, add it once with `uv add --dev pytest`. The GUI tests
+run without a screen (Qt's "offscreen" platform) and no test uses the network. The first run of the
+application creates `data/cycloroute.db` and `data/cycloroute.log`. The first analysis of a new route needs
+internet access.
 
 ### Step 6 · Connect PyCharm
 
@@ -816,7 +860,12 @@ after the first run), and accept *Download missing driver files* when DataGrip o
 | `uv: command not found` after installing | Open a new terminal, or check with `which uv`. The Astral installer puts `uv` in `~/.local/bin`. |
 | uv reports that no suitable Python was found | Install one with `uv python install 3.14`, then repeat Step 4. Oracle Linux 10's system Python (3.12) is too old, so this is expected when `uv` came from a package and not from Astral's installer. |
 | JetBrains Toolbox does not start | Install FUSE 2 (Step 1) for your distribution family. |
-| `Elevation lookup failed … 429` | Both elevation providers are limiting you. The message names the limit (minute, hour or day). Wait for it to reset, or re-run a route that is already cached. |
+| `The free data service is rate-limiting requests` (HTTP 429) | The elevation or weather service is limiting you. The app already retries twice; wait a minute and try again, or re-run a route that is already cached (keep *Reuse saved route data* ticked). |
+| Orange warning `Wind data unavailable ... assumed calm` | The weather service failed or is limiting you, so this run was calculated with no wind. Run it again later. |
+| `No place found for '...'` | Check the spelling, add the town or state, and press *Find* again. |
+| The window will not close | A search or an analysis is still running. Wait for the status-bar message, then close again (network calls time out after 20 s). |
+| `ModuleNotFoundError: No module named 'pytest'` | Add the test runner once with `uv add --dev pytest`, then `uv sync`. |
+| The log shows `Routing server ... failed` | The bicycle routing server was unreachable and the OSRM demo server was used instead; see the routing warning in Section 4. The log is `data/cycloroute.log`. |
 
 <br>
 
