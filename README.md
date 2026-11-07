@@ -59,12 +59,6 @@
 | **Setup commands provided for** | Oracle Linux 10.2 only (see [Section 9](#s9)) |
 | **AI assistance** | ChatGPT Codex 5.6 Terra (initial planning), Claude Sonnet 5.5 (development), Claude Fable 5.1 & JetBrains Junie via JetBrains AIR (final polishing) |
 
-> [!IMPORTANT]
-> The program was **developed on Oracle Linux 10.2 only**. Section 9 also gives setup
-> commands for **Debian-based** and **Fedora-based** systems. Those follow each distribution's own
-> package names but were **not tested by the author**. Package names differ between distributions,
-> so read the warning at the start of Section 9 before copying any command.
-
 <br>
 
 <a id="quick-start"></a>
@@ -73,20 +67,18 @@
 
 > [!WARNING]
 > **These commands are for Oracle Linux 10.2 only.** Package names and package managers differ
-> between Linux distributions. If you are on Debian, Ubuntu, Fedora or another distribution,
-> follow the distribution-specific instructions in [Section 9](#s9) instead.
+> between Linux distributions. These commands will not work on other distributions.
 
 ```bash
 sudo dnf install git unzip xcb-util-cursor            # OS packages (Step 1 explains each)
 curl -LsSf https://astral.sh/uv/install.sh | sh       # install uv, then open a NEW terminal
 cd ~/PycharmProjects/Cycloroute                       # the project folder (capital C)
 uv sync --locked                                      # create .venv with the exact locked versions
-uv run pytest                                         # 62 tests, all should pass
+uv run pytest                                         # 64 tests, all should pass
 uv run main.py                                        # start the application
 ```
 
-The first analysis of a new route needs internet access. Full instructions for Oracle Linux, Debian-based
-and Fedora-based systems, plus troubleshooting, are in [Section 9](#s9).
+The first analysis of a new route needs internet access. Full instructions and troubleshooting are in [Section 9](#s9).
 
 <br>
 
@@ -311,13 +303,11 @@ requests). The fix has four parts:
 
 - No map view (results are summary tiles, an elevation profile and a table), English interface only, no
   installer (the project is run with `uv`).
-- Developed on **Oracle Linux 10.2**. The Debian-based and Fedora-based commands are untested by the author,
-  and Windows and macOS were not tried.
+- Developed on **Oracle Linux 10.2**. Windows and macOS were not tried.
 - The `segments` and `conditions` tables from the original Day 1 design remain in the schema with working
   functions (covered by tests), but the analysis writes only to `routes` and `segment_logs`, which already hold
   the same per-chunk inputs, including the wind snapshot.
-- `numpy` is a declared dependency from the original plan but is **not imported**. `pandas` is imported only
-  by the CSV export (`database.export_logs_csv`). All numerical work uses Python's `math` module.
+- `pandas` is imported only by the CSV export (`database.export_logs_csv`). All numerical work uses Python's `math` module.
 
 ### Future work
 
@@ -344,7 +334,7 @@ predictive model trained on `segment_logs` · shared local reports · packaging 
 | 🐍 **PyCharm** (JetBrains) | Main editor for the Python code: debugging, running tests, interpreter management. |
 | 🗄️ **DataGrip** (JetBrains) | Inspecting and querying the SQLite database `data/cycloroute.db` with SQL. |
 | 🌿 **Git** | Version control. The database and the cache are excluded through `.gitignore`. |
-| 🔤 **Python 3.14** | Programming language. Managed by `uv`; the project requires 3.13 or newer. |
+| 🔤 **Python 3.13+** | Programming language. Managed by `uv`; the project requires 3.13 or newer. |
 
 ### 5.2 AI assistance
 
@@ -370,7 +360,6 @@ author at every step.
 |---|---|---|---|
 | `PySide6` | 6.12.0 | Qt 6 bindings: windows, tabs, tables, threads, signals | ✅ Yes (`gui.py`, `main.py`) |
 | `requests` | 2.34.2 | HTTP client for all web services | ✅ Yes (`api_handler.py`) |
-| `numpy` | 2.5.4 | Numerical arrays (planned for vector mathematics) | ❌ **No**, declared only |
 | `pandas` | 3.0.6 | Tabular data: reads `segment_logs` and writes the CSV export | ✅ Yes (`database.py`, CSV export only) |
 | `pytest` | development dependency, version in `uv.lock` | Test runner: fixtures, `monkeypatch`, temporary folders | ✅ Yes (`tests/`, `conftest.py`) |
 
@@ -509,7 +498,7 @@ The route totals are the sums of distance, time and energy over all chunks.
 - **Event-driven GUI programming.** Widgets, layouts, signals and slots, and a stylesheet for appearance.
 - **Concurrency.** A `QThread` worker runs slow network calls so the GUI thread stays responsive.
   Results return through signals, because widgets must only be touched from the GUI thread.
-- **Automated testing.** 62 `pytest` tests with a fixture (`temp_db`) that gives every test its own empty
+- **Automated testing.** 64 `pytest` tests with a fixture (`temp_db`) that gives every test its own empty
   database, `monkeypatch` to replace the network and file paths, and headless (offscreen) GUI tests that run
   the real window with the analysis replaced by a fake.
 - **Graceful degradation.** If the weather service fails, the analysis continues with calm wind and a visible
@@ -536,7 +525,7 @@ Cycloroute/
 ├── api_handler.py  all network calls (place search, routing, elevation, wind) and the ApiError family
 ├── database.py     all SQLite reads and writes, schema creation and upgrade, CSV export
 ├── conftest.py     shared pytest fixture: a temporary database and route cache for every test
-├── tests/          62 offline tests: physics, database, analysis, api_handler, gui
+├── tests/          64 offline tests: physics, database, analysis, api_handler, gui
 ├── docs/           screenshot used in this README
 ├── data/           cycloroute.db and route_cache.json are created here at run time
 ├── logs/           cycloroute.log is created here at run time (gitignored)
@@ -621,8 +610,6 @@ find a place, choose the problem type and radius, add a note and press *Save rep
 21. JetBrains. *PyCharm, DataGrip and Toolbox App documentation*. https://www.jetbrains.com/help/
 22. Oracle Corporation. *Oracle Linux 10 documentation*. https://docs.oracle.com/en/operating-systems/oracle-linux/10/ ;
     *Oracle Linux yum server* (package and repository browser). https://yum.oracle.com
-23. Debian Project and Ubuntu: package search, https://packages.debian.org and https://packages.ubuntu.com ;
-    Fedora Project: package documentation, https://docs.fedoraproject.org
 
 **Software engineering**
 
@@ -652,33 +639,21 @@ find a place, choose the problem type and radius, add a note and press *Save rep
 > [!WARNING]
 > **Read this before copying any command.**
 >
-> - Only **Oracle Linux 10.2** was used to develop this project. The **Debian-based** and
->   **Fedora-based** commands below use those distributions' documented package names but have **not
->   been tested by the author**.
-> - **Package names and package managers differ between distributions** (`dnf`, `apt`). Never run a
->   command written for another family. If a package is "not found" on your release, search your own
->   repositories (`dnf search`, `apt search`) instead of guessing.
-> - The *Python* package versions are identical on every system, because `uv.lock` pins them. Only the
->   operating-system layer (Steps 1 and 2) differs.
+> - Only **Oracle Linux 10.2** was used to develop and test this project.
 > - Never run a command you do not understand with `sudo`. Each block below explains what it does.
 
-### 9.2 Cheat sheet: the same job on three distribution families
+### 9.2 Cheat sheet: Oracle Linux 10 packages
 
-| Job | 🔴 Oracle Linux 10 | 🟠 Debian-based (Debian, Ubuntu, Mint) | 🔵 Fedora-based |
-|---|---|---|---|
-| Package manager | `dnf` | `apt` | `dnf` |
-| Update the system | `sudo dnf upgrade --refresh` | `sudo apt update` then `sudo apt upgrade` | `sudo dnf upgrade --refresh` |
-| Git and unzip | `git unzip` | `git unzip` | `git unzip` |
-| Qt window library | `xcb-util-cursor` (AppStream) | `libxcb-cursor0` | `xcb-util-cursor` |
-| FUSE 2 (JetBrains Toolbox) | `fuse-libs` (BaseOS) | `libfuse2` (Ubuntu 22.04) · `libfuse2t64` (Ubuntu 24.04 and newer) | `fuse fuse-libs` |
-| Install `uv` | Astral installer (`curl`) | Astral installer (`curl`) | `sudo dnf install uv` |
+| Job | Package |
+|---|---|
+| Package manager | `dnf` |
+| Update the system | `sudo dnf upgrade --refresh` |
+| Git and unzip | `git unzip` |
+| Qt window library | `xcb-util-cursor` (AppStream) |
+| FUSE 2 (JetBrains Toolbox) | `fuse-libs` (BaseOS) |
+| Install `uv` | Astral installer (`curl`) |
 
-### Step 1 · Prepare the operating system (choose **one** of the three)
-
-<details open>
-<summary><b>🔴 Oracle Linux 10</b> (primary platform)</summary>
-
-<br>
+### Step 1 · Prepare the operating system
 
 Oracle Linux 10 is RHEL-compatible and uses `dnf`. Its two core repositories, **BaseOS** (`ol10_baseos_latest`)
 and **AppStream** (`ol10_appstream`), are enabled by default and contain every OS package used below.
@@ -730,85 +705,13 @@ uv --version
 
 If the EPEL repository is listed as *disabled*, enable it with `sudo dnf config-manager --enable <repository-id>`
 (the `config-manager` command comes from the `dnf-plugins-core` package). Two cautions: the packaged `uv` is
-usually older than Astral's, and, like Fedora's package, it prefers the **system Python**. If `uv sync` says no
-suitable Python was found, run `uv python install 3.14` first, then repeat `uv sync --locked`. If `uv` reports
-that `uv.lock` was written by a newer version, use Astral's installer instead.
+usually older than Astral's. If `uv sync` says no suitable Python was found, run `uv python install 3.14` first,
+then repeat `uv sync --locked`. If `uv` reports that `uv.lock` was written by a newer version, use Astral's
+installer instead.
 
 </details>
 
-</details>
-
-<details>
-<summary><b>🟠 Debian-based: Debian, Ubuntu, Linux Mint, Pop!_OS</b> (commands provided, untested)</summary>
-
-<br>
-
-```bash
-# 1. Refresh the package lists and upgrade installed packages.
-sudo apt update
-sudo apt upgrade
-
-# 2. Install: git, unzip, curl (needed to download the uv installer),
-#    libxcb-cursor0 (library that Qt inside PySide6 needs for its X11 window plugin).
-sudo apt install git unzip curl libxcb-cursor0
-
-# 3. FUSE 2 for the JetBrains Toolbox AppImage. The package name depends on the release:
-sudo apt install libfuse2        # Ubuntu 22.04 and older releases
-sudo apt install libfuse2t64     # Ubuntu 24.04 and newer (the package was renamed)
-#    On Debian, run "apt search libfuse2" to see which of the two names your release uses.
-
-# 4. Install uv with Astral's official installer, then open a NEW terminal and check it.
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv --version
-```
-
-> [!CAUTION]
-> On Ubuntu 22.04 and newer, **never install the plain `fuse` package**. It can remove desktop
-> packages such as GNOME components. Use only the `libfuse2` or `libfuse2t64` library package shown above.
-
-The `curl … | sh` line downloads and runs Astral's installer. If you prefer to read it first, open
-`https://astral.sh/uv/install.sh` in a browser. The installer puts `uv` in `~/.local/bin`.
-
-</details>
-
-<details>
-<summary><b>🔵 Fedora-based: Fedora Workstation, Fedora spins</b> (commands provided, untested)</summary>
-
-<br>
-
-```bash
-# 1. Refresh metadata and upgrade installed packages.
-sudo dnf upgrade --refresh
-
-# 2. Install: git, unzip,
-#    xcb-util-cursor (library that Qt inside PySide6 needs for its X11 window plugin),
-#    fuse and fuse-libs (FUSE 2, required by the JetBrains Toolbox AppImage).
-sudo dnf install git unzip xcb-util-cursor fuse fuse-libs
-
-#    If dnf cannot find a package, look up the exact name with: dnf search fuse
-
-# 3. Install uv from the Fedora repository and check it works.
-sudo dnf install uv
-uv --version
-
-# 4. Check that a Python 3.13 or newer exists (Fedora 42 and newer ship one).
-python3 --version
-```
-
-> [!NOTE]
-> Fedora's packaged `uv` is configured to prefer the **system Python** and **not to download Python
-> by itself**. If `python3 --version` shows something older than 3.13, install a managed Python
-> manually with `uv python install 3.14` before Step 4.
-
-> [!NOTE]
-> **Fedora Atomic editions** (Silverblue, Kinoite, COSMIC Atomic and similar) have an immutable system, so
-> `dnf install` does not apply to the host. Layer the packages with `rpm-ostree install git unzip
-> xcb-util-cursor fuse fuse-libs uv` and reboot, or work inside a Toolbx or Distrobox container. This
-> path is also untested.
-
-</details>
-
-### Step 2 · Install the JetBrains Toolbox App, PyCharm and DataGrip (same on every distribution)
+### Step 2 · Install the JetBrains Toolbox App, PyCharm and DataGrip
 
 The Toolbox App is not in the distribution repositories. Download the Linux `.tar.gz` from the Toolbox App
 page on jetbrains.com into `~/Downloads`, then unpack and start it:
@@ -822,10 +725,9 @@ cd jetbrains-toolbox-*/
 
 Sign in to your JetBrains account in the Toolbox App, then install **PyCharm** and **DataGrip** from it.
 Choose the editions that your licence allows. The Toolbox App is an AppImage; if it refuses to start with a
-message about FUSE, repeat the FUSE line from Step 1 (`fuse-libs` on Oracle Linux and Fedora-based systems,
-`libfuse2` or `libfuse2t64` on Debian-based systems).
+message about FUSE, repeat the FUSE line from Step 1 (`fuse-libs`).
 
-### Step 3 · Get the project (same on every distribution)
+### Step 3 · Get the project
 
 Unpack the archive into the PyCharm projects folder, which creates `~/PycharmProjects/Cycloroute`.
 (Alternatively clone your Git repository there.)
@@ -874,13 +776,13 @@ after the first run), and accept *Download missing driver files* when DataGrip o
 
 | Symptom | Fix |
 |---|---|
-| `Could not load the Qt platform plugin "xcb"` | Install the Qt window library from Step 1: `xcb-util-cursor` (Oracle Linux, Fedora-based) or `libxcb-cursor0` (Debian-based). |
-| Qt still names another missing library | Run `QT_DEBUG_PLUGINS=1 uv run main.py` and read which library it cannot load. On Oracle Linux find the package with `dnf provides '*/<library-name>*'` and install it; on Debian-based systems use `apt-file search <library-name>`. |
+| `Could not load the Qt platform plugin "xcb"` | Install the Qt window library from Step 1: `xcb-util-cursor`. |
+| Qt still names another missing library | Run `QT_DEBUG_PLUGINS=1 uv run main.py` and read which library it cannot load. Find the package with `dnf provides '*/<library-name>*'` and install it. |
 | The window looks wrong under Wayland | Start with the X11 plugin (it runs through XWayland): `QT_QPA_PLATFORM=xcb uv run main.py`. This needs the Qt window library from Step 1. |
 | `Unable to find a match: xcb-util-cursor` (or another package) on Oracle Linux | `dnf repolist` must list `ol10_baseos_latest` and `ol10_appstream`. If one is missing, enable it with `sudo dnf config-manager --enable <repository-id>`, then repeat the install. |
 | `uv: command not found` after installing | Open a new terminal, or check with `which uv`. The Astral installer puts `uv` in `~/.local/bin`. |
 | uv reports that no suitable Python was found | Install one with `uv python install 3.14`, then repeat Step 4. Oracle Linux 10's system Python (3.12) is too old, so this is expected when `uv` came from a package and not from Astral's installer. |
-| JetBrains Toolbox does not start | Install FUSE 2 (Step 1) for your distribution family. |
+| JetBrains Toolbox does not start | Install FUSE 2 (Step 1): `fuse-libs`. |
 | `The free data service is rate-limiting requests` (HTTP 429) | The elevation or weather service is limiting you. The app already retries twice; wait a minute and try again, or re-run a route that is already cached (keep *Reuse saved route data* ticked). |
 | Orange warning `Wind data unavailable ... assumed calm` | The weather service failed or is limiting you, so this run was calculated with no wind. Run it again later. |
 | `No place found for '...'` | Check the spelling, add the town or state, and press *Find* again. |

@@ -311,7 +311,6 @@ name = "cycloroute"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "numpy" },
     { name = "pandas" },
     { name = "pyside6" },
     { name = "requests" },
@@ -327,7 +326,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "numpy", specifier = ">=2.5.4" },
     { name = "pandas", specifier = ">=3.0.6" },
     { name = "pyside6", specifier = ">=6.12.0" },
     { name = "requests", specifier = ">=2.34.2" },
