@@ -5,10 +5,25 @@ import logging
 from PySide6.QtCore import QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
-    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
-    QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 import config
@@ -298,8 +313,8 @@ class PlaceSelector(QWidget):
 # --------------------------------------------------------------------------- main window
 
 class MainWindow(QMainWindow):
-    RESULT_HEADERS = ["#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
-                      "Speed (km/h)", "Power (W)", "Time (s)", "Local knowledge"]
+    RESULT_HEADERS: tuple[str, ...] = ("#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
+                                        "Speed (km/h)", "Power (W)", "Time (s)", "Local knowledge")
 
     def __init__(self):
         super().__init__()
@@ -766,7 +781,7 @@ class MainWindow(QMainWindow):
     def _get_run_at_row(self, row: int):
         """Return the run dict for a given table row, or None if the row is invalid."""
         try:
-            route_id_text = self.history_table.item(row, 1).text()
+            self.history_table.item(row, 1).text()  # validate row exists
             logged_at_text = self.history_table.item(row, 0).text()
         except (AttributeError, IndexError):
             return None

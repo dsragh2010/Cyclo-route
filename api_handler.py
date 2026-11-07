@@ -36,7 +36,7 @@ class PlaceNotFoundError(ApiError):
 
 def _get_json(url: str, params: dict | None = None):
     """GET a URL and return the parsed JSON. Retries briefly on 'busy' answers (429/5xx)."""
-    response = None
+    response: requests.Response | None = None
     for attempt in range(3):
         try:
             response = requests.get(url, params=params, headers=HEADERS, timeout=config.TIMEOUT_S)
@@ -57,6 +57,8 @@ def _get_json(url: str, params: dict | None = None):
             continue
         break
 
+    # At this point response is guaranteed to be a real Response (every exception path above raises).
+    assert response is not None, "response should never be None here; every exception path raises."
     if response.status_code == 429:
         raise RateLimitError("The free data service is rate-limiting requests. Wait a minute and try again.")
     raise ApiError(f"The server answered with an error (HTTP {response.status_code}).")

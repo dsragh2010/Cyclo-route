@@ -12,6 +12,9 @@ from gui import STYLE, MainWindow
 LOGS_DIR = Path(__file__).resolve().parent / "logs"
 
 
+log = logging.getLogger(__name__)
+
+
 def main() -> int:
     database.DATA_DIR.mkdir(parents=True, exist_ok=True)
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -25,8 +28,8 @@ def main() -> int:
     )
     try:
         database.create_tables()
-    except Exception as exc:
-        logging.error("Database creation failed: %s", exc)
+    except Exception as exc:  # noqa: BLE001 — broad catch: DB failure before any window exists
+        log.error("Database creation failed: %s", exc)
         sys.exit(f"Fatal: could not create database tables: {exc}")
 
     app = QApplication(sys.argv)

@@ -150,6 +150,7 @@ def _migrate_local_knowledge(conn) -> None:
 # --------------------------------------------------------------------------- routes
 
 def insert_route(name: str, start_point: str, end_point: str) -> int:
+    """Insert a route and return its new row id."""
     with get_connection() as conn:
         cursor = conn.execute(
             "INSERT INTO routes (name, start_point, end_point) VALUES (?, ?, ?)",
@@ -159,6 +160,7 @@ def insert_route(name: str, start_point: str, end_point: str) -> int:
 
 
 def find_route(name: str, start_point: str, end_point: str) -> int | None:
+    """Return the route id if a matching row exists, otherwise None."""
     with get_connection() as conn:
         row = conn.execute(
             "SELECT id FROM routes WHERE name = ? AND start_point = ? AND end_point = ?",
@@ -176,24 +178,27 @@ def get_or_create_route(name: str, start_point: str, end_point: str) -> int:
 
 
 def get_all_routes() -> list[dict]:
+    """Return every route row (currently used only by tests)."""
     with get_connection() as conn:
         return _rows_to_dicts(conn.execute("SELECT * FROM routes ORDER BY id"))
 
 
 # --------------------------------------------------------------------------- segments and conditions
 
-def insert_segment(route_id: int, length: float, gradient: float, bearing: float,
+def insert_segment(route_id: int, length: float, gradient: float, bearing_deg: float,
                    surface: str, lat: float | None = None, lon: float | None = None) -> int:
+    """Insert a segment row and return its new id. (Reserved for future use.)"""
     with get_connection() as conn:
         cursor = conn.execute(
             "INSERT INTO segments (route_id, length, gradient, bearing, surface, lat, lon) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (route_id, length, gradient, bearing, surface, lat, lon),
+            (route_id, length, gradient, bearing_deg, surface, lat, lon),
         )
         return cursor.lastrowid
 
 
 def get_segments_for_route(route_id: int) -> list[dict]:
+    """Return all segments for a route. (Reserved for future use.)"""
     with get_connection() as conn:
         return _rows_to_dicts(
             conn.execute("SELECT * FROM segments WHERE route_id = ? ORDER BY id", (route_id,))
@@ -202,6 +207,7 @@ def get_segments_for_route(route_id: int) -> list[dict]:
 
 def insert_condition(segment_id: int, wind_speed: float, wind_direction: float,
                      fetched_at: str | None = None) -> int:
+    """Insert a weather condition row. (Reserved for future use.)"""
     with get_connection() as conn:
         cursor = conn.execute(
             "INSERT INTO conditions (segment_id, wind_speed, wind_direction, fetched_at) "
@@ -212,6 +218,7 @@ def insert_condition(segment_id: int, wind_speed: float, wind_direction: float,
 
 
 def get_conditions_for_segment(segment_id: int) -> list[dict]:
+    """Return all conditions for a segment. (Reserved for future use.)"""
     with get_connection() as conn:
         return _rows_to_dicts(
             conn.execute(
@@ -235,6 +242,7 @@ def insert_local_knowledge(note: str, kind: str, lat: float, lon: float, radius_
 
 
 def get_all_local_knowledge() -> list[dict]:
+    """Return every local-knowledge report, newest first."""
     with get_connection() as conn:
         return _rows_to_dicts(conn.execute("SELECT * FROM local_knowledge ORDER BY id DESC"))
 
@@ -249,6 +257,7 @@ def get_active_local_knowledge() -> list[dict]:
 
 
 def get_local_knowledge_for_segment(segment_id: int) -> list[dict]:
+    """Return reports tied to a specific segment. (Reserved for future use.)"""
     with get_connection() as conn:
         return _rows_to_dicts(
             conn.execute("SELECT * FROM local_knowledge WHERE segment_id = ?", (segment_id,))
@@ -256,7 +265,7 @@ def get_local_knowledge_for_segment(segment_id: int) -> list[dict]:
 
 
 def set_local_knowledge_active(report_id: int, is_active: bool) -> None:
-    """Mark a report resolved (0) or active again (1). Reports are never deleted."""
+    """Mark a report resolved (is_active=False) or active again. Reports are never deleted."""
     with get_connection() as conn:
         conn.execute(
             "UPDATE local_knowledge SET is_active = ? WHERE id = ?",
@@ -327,7 +336,7 @@ def get_segment_logs_for_run(route_id: int, logged_at: str) -> list[dict]:
 
 def export_logs_csv(path) -> int:
     """Write the whole segment_logs table to a CSV file (the future ML dataset). Returns the row count."""
-    import pandas  # imported here so the app starts without loading pandas
+    import pandas  # type: ignore[import-untyped]  # pandas stubs are optional; the app works without them
 
     with get_connection() as conn:
         frame = pandas.read_sql_query("SELECT * FROM segment_logs ORDER BY id", conn)

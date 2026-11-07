@@ -46,7 +46,7 @@ def fake_api(temp_db, monkeypatch):
 
 def run(fake_api, **kwargs):
     end = end_for(fake_api["route"])
-    options = dict(mass=85, v_bike=6, surface="asphalt")
+    options = {"mass": 85, "v_bike": 6, "surface": "asphalt"}
     options.update(kwargs)
     return analysis.analyse_route(START, end, **options)
 

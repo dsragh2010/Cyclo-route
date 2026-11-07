@@ -153,9 +153,11 @@ def apply_local_knowledge(chunk: dict, reports: list, base_surface: str) -> tupl
         distance = physics.haversine_distance(chunk["lat"], chunk["lon"], report["lat"], report["lon"])
         if distance > report["radius_m"] + chunk["length"] / 2:
             continue
-        if physics.surface_crr(effect["surface"]) > physics.surface_crr(surface):
-            surface = effect["surface"]  # never make a bad road look better
-        speed_factor = min(speed_factor, effect["speed_factor"])
+        effect_surface: str = effect["surface"]
+        effect_speed: float = effect["speed_factor"]
+        if physics.surface_crr(effect_surface) > physics.surface_crr(surface):
+            surface = effect_surface  # never make a bad road look better
+        speed_factor = min(speed_factor, effect_speed)
         if effect["label"] not in notes:
             notes.append(effect["label"])
     return surface, speed_factor, notes
@@ -233,7 +235,7 @@ def short_name(place: dict) -> str:
     return place["display_name"].split(",")[0].strip()
 
 
-def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> list:
+def _load_route_data(start: dict, end: dict, report, use_cache: bool):
     """Return the route as chunks with elevation and gradient. Uses the network only when needed."""
     key = _cache_key(start, end)
     cache = _load_cache()

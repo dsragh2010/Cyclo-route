@@ -3,6 +3,14 @@
 Centralising magic numbers makes them easy to change and explain to a reviewer.
 Physics constants stay in physics.py because they are part of the formulas.
 """
+from typing import TypedDict
+
+
+class KnowledgeKind(TypedDict):
+    label: str
+    surface: str
+    speed_factor: float
+
 
 # --------------------------------------------------------------------------- paths
 
@@ -46,7 +54,7 @@ CACHE_LIMIT = 20             # remember at most this many routes in route_cache.
 # What a local-knowledge report does to the chunks it covers.
 # surface: the road behaves like this surface (only used if it is worse than the real one)
 # speed_factor: the rider slows to this fraction of their normal speed
-KNOWLEDGE_KINDS = {
+KNOWLEDGE_KINDS: dict[str, KnowledgeKind] = {
     "waterlogged":  {"label": "Waterlogged or flooded", "surface": "waterlogged", "speed_factor": 0.6},
     "potholes":     {"label": "Potholes or broken road", "surface": "potholed", "speed_factor": 0.75},
     "loose_gravel": {"label": "Loose gravel or sand", "surface": "gravel", "speed_factor": 0.8},

@@ -57,8 +57,12 @@ def test_insert_segment_logs_is_all_or_nothing(temp_db):
     del rows[1]["power"]  # second row is incomplete -> the whole batch must fail
     try:
         database.insert_segment_logs(rows)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — expected: missing key causes a DB error
         pass
+    else:
+        # If no exception was raised, the batch should still be empty (rolled back)
+        assert database.get_run_history() == []
+        return
     assert database.get_run_history() == []
 
 
