@@ -336,7 +336,7 @@ def get_segment_logs_for_run(route_id: int, logged_at: str) -> list[dict]:
 
 def export_logs_csv(path) -> int:
     """Write the whole segment_logs table to a CSV file (the future ML dataset). Returns the row count."""
-    import pandas  # type: ignore[import-untyped]  # pandas stubs are optional; the app works without them
+    import pandas  # pandas stubs are optional; the app works without them
 
     with get_connection() as conn:
         frame = pandas.read_sql_query("SELECT * FROM segment_logs ORDER BY id", conn)

@@ -240,7 +240,12 @@ def short_name(place: dict) -> str:
     return place["display_name"].split(",")[0].strip()
 
 
-def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> tuple:
+def _elevation_filled_warning(count: int) -> str:
+    """Build the warning message for missing elevation points."""
+    return f"{count} elevation point(s) were missing and estimated from neighbours."
+
+
+def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> tuple[list, list[str]]:
     """Return (chunks, warnings) where warnings is a list of strings. Uses the network only when needed."""
     key = _cache_key(start, end)
     cache = _load_cache()
@@ -259,7 +264,7 @@ def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> tuple:
                 warnings = []
                 filled = cached.get("filled", 0)
                 if filled:
-                    warnings.append(f"{filled} elevation point(s) were missing and estimated from neighbours.")
+                    warnings.append(_elevation_filled_warning(filled))
                 return chunks, warnings
 
     report("Finding a cycling route...")
@@ -277,7 +282,7 @@ def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> tuple:
     add_gradients(chunks, elevations)
     warnings = []
     if filled_count:
-        warnings.append(f"{filled_count} elevation point(s) were missing and estimated from neighbours.")
+        warnings.append(_elevation_filled_warning(filled_count))
     return chunks, warnings
 
 
