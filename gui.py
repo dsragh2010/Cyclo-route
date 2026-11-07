@@ -256,7 +256,8 @@ class PlaceSelector(QWidget):
         self.combo.setEditable(True)  # makes lineEdit() return a real QLineEdit, not None
         self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         line_edit = self.combo.lineEdit()
-        assert line_edit is not None  # safe: setEditable(True) guarantees a non-None line edit
+        if line_edit is None:
+            raise RuntimeError("editable QComboBox has no line edit")
         line_edit.setPlaceholderText(placeholder)
         line_edit.returnPressed.connect(self.search)
         self.button = QPushButton("Find")
