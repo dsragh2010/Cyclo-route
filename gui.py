@@ -743,7 +743,11 @@ class MainWindow(QMainWindow):
                 (f"{run['rider_mass']:.0f}", True),
             ]
             for column, (text, numeric) in enumerate(cells):
-                self.history_table.setItem(row, column, make_item(text, numeric))
+                item = make_item(text, numeric)
+                if column == 0:
+                    # Store route_id and logged_at on the first cell so on_reload_history can read them
+                    item.setData(Qt.ItemDataRole.UserRole, (run["route_id"], run["logged_at"]))
+                self.history_table.setItem(row, column, item)
 
     def on_export_logs(self):
         path, _ = QFileDialog.getSaveFileName(self, "Export logs", "cycloroute_logs.csv", "CSV files (*.csv)")
@@ -769,31 +773,18 @@ class MainWindow(QMainWindow):
             self.on_status("Select a run in the history table first.")
             return
         row = rows[0].row()
-        run = self._get_run_at_row(row)
-        if run is None:
+        first_cell = self.history_table.item(row, 0)
+        if first_cell is None:
             return
+        route_id, logged_at = first_cell.data(Qt.ItemDataRole.UserRole)
         try:
-            chunks = database.get_segment_logs_for_run(run["route_id"], run["logged_at"])
+            chunks = database.get_segment_logs_for_run(route_id, logged_at)
         except Exception as exc:
             log.exception("Could not reload run")
             self.show_error("Reload failed", f"Could not read the past run: {exc}")
             return
         self.show_reloaded_chunks(chunks)
-        self.on_status(f"Reloaded {len(chunks)} chunks from {run['logged_at'][:16].replace('T', ' ')}")
-
-    def _get_run_at_row(self, row: int):
-        """Return the run dict for a given table row, or None if the row is invalid."""
-        item_route = self.history_table.item(row, 1)
-        item_time = self.history_table.item(row, 0)
-        if item_route is None or item_time is None:
-            return None
-        logged_at_text = item_time.text()
-        # Re-fetch from DB to get the exact logged_at timestamp (table shows truncated)
-        runs = database.get_run_history()
-        for run in runs:
-            if run["logged_at"][:19].replace("T", " ") == logged_at_text:
-                return run
-        return None
+        self.on_status(f"Reloaded {len(chunks)} chunks from {logged_at[:16].replace('T', ' ')}")
 
     def show_reloaded_chunks(self, chunks: list):
         """Display reloaded chunk details in the History tab's lower table."""
