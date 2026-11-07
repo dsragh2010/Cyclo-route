@@ -1,13 +1,20 @@
 [project]
 name = "cycloroute"
 version = "0.1.0"
+description = "Physics-based cycling route analyser: gradient, surface, wind, and local knowledge"
+readme = "README.md"
+license = "MIT"
 requires-python = ">=3.13"
+authors = [{ name = "CycloRoute author" }]
 dependencies = [
     "numpy>=2.5.4",
     "pandas>=3.0.6",
     "pyside6>=6.12.0",
     "requests>=2.34.2",
 ]
+
+[project.scripts]
+cycloroute = "main:main"
 
 [dependency-groups]
 dev = [
@@ -16,3 +23,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
