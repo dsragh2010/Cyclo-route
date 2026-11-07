@@ -149,6 +149,28 @@ def test_history_tab_lists_runs(app, window):
     assert window.history_table.item(0, 1).text() == "A to B"
 
 
+def test_history_reload_shows_chunks(app, window):
+    import database
+    route_id = database.insert_route("X to Y", "X", "Y")
+    logged_at = database.insert_segment_logs([
+        {"route_id": route_id, "chunk_index": 0, "length": 500.0, "gradient": 2.0, "surface": "asphalt",
+         "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
+         "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0},
+        {"route_id": route_id, "chunk_index": 1, "length": 480.0, "gradient": -1.0, "surface": "gravel",
+         "wind_speed": 2.0, "wind_direction": 180.0, "rider_mass": 85.0, "v_bike": 4.5, "force_gravity": 1.0,
+         "force_rolling": 1.0, "force_aero": 1.0, "power": 60.0, "time_s": 106.0},
+    ])
+    chunks = database.get_segment_logs_for_run(route_id, logged_at)
+    window.show_reloaded_chunks(chunks)
+    assert window.reloaded_table.rowCount() == 2
+    assert window.reloaded_table.item(0, 0).text() == "1"
+    assert window.reloaded_table.item(1, 0).text() == "2"
+    assert window.reloaded_table.item(0, 3).text() == "Asphalt"
+    assert window.reloaded_table.item(1, 3).text() == "Gravel"
+    # isVisible() is False in offscreen mode when the window itself is not shown;
+    # the table content above proves the method works.
+
+
 def test_helpers():
     assert gui.format_duration(143 * 60) == "2 h 23 min"
     assert gui.format_duration(30 * 60) == "30 min"
