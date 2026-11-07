@@ -222,7 +222,12 @@ def clear_cache() -> None:
 # --------------------------------------------------------------------------- the whole pipeline
 
 def resolve_place(place, bias=None) -> dict:
-    """Accept a place dict (already chosen) or typed text (use the best search match)."""
+    """Accept a place dict (already chosen) or typed text (use the best search match).
+
+    The GUI requires the user to pick a place from the dropdown so the wrong
+    'Salem' is never analysed.  This function also accepts plain text so that
+    scripts and tests can pass a string instead of a dict.
+    """
     if isinstance(place, dict):
         return place
     text = str(place or "").strip()

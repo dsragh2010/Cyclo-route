@@ -60,3 +60,16 @@ def test_bearing_cardinal_directions():
     assert physics.bearing(0, 0, 0, 1) == pytest.approx(90)
     assert physics.bearing(1, 0, 0, 0) == pytest.approx(180)
     assert physics.bearing(0, 1, 0, 0) == pytest.approx(270)
+
+
+def test_surface_options_all_in_crr():
+    """Every surface the user can pick must have a Crr value."""
+    import config
+
+    for surface in physics.SURFACE_OPTIONS:
+        assert surface in physics.SURFACE_CRR, f"Surface '{surface}' missing from SURFACE_CRR"
+
+    # Every surface referenced by local-knowledge kinds must also exist
+    for kind, effect in config.KNOWLEDGE_KINDS.items():
+        surface = effect["surface"]
+        assert surface in physics.SURFACE_CRR, f"Knowledge kind '{kind}' surface '{surface}' missing from SURFACE_CRR"
