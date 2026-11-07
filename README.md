@@ -395,8 +395,9 @@ author at every step.
 
 **Python standard library modules used:** `sqlite3` (database), `math` (trigonometry and physics
 formulas), `json` (route cache), `pathlib` (file paths), `time` (pauses and retries between API calls),
-`datetime` (timestamps), `contextlib` (the database connection context manager), `logging` (log file) and
-`sys` (application start). The tests use `pytest`.
+`datetime` (timestamps), `contextlib` (the database connection context manager), `logging` (log file),
+`sys` (application start), `collections.abc` (abstract base class `Sequence` for type hints) and
+`typing` (`TypedDict` for structured config). The tests use `pytest`.
 
 ### 5.4 External web services and data
 
