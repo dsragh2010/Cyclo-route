@@ -14,11 +14,9 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-41CD52?logo=qt&logoColor=white&style=for-the-badge)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white&style=for-the-badge)
 ![uv](https://img.shields.io/badge/Environment-uv-DE5FE9?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-62%20passing-2EA44F?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-64%20passing-2EA44F?style=for-the-badge)
 
-![Oracle Linux](https://img.shields.io/badge/Oracle%20Linux%2010.2-primary%20platform-F80000?logo=oracle&logoColor=white&style=flat-square)
-![Debian](https://img.shields.io/badge/Debian%20%2F%20Ubuntu-commands%20provided-A81D33?logo=debian&logoColor=white&style=flat-square)
-![Fedora](https://img.shields.io/badge/Fedora-commands%20provided-51A2DA?logo=fedora&logoColor=white&style=flat-square)
+![Oracle Linux](https://img.shields.io/badge/Oracle%20Linux%2010.2-only%20supported%20platform-F80000?logo=oracle&logoColor=white&style=flat-square)
 
 <br>
 
@@ -44,7 +42,7 @@
 | 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work; export to CSV in one click |
 | 🖥️ **Interface** | PySide6 desktop app with Analyse, Local knowledge and History tabs; slow network calls run on a background thread, so the window never freezes |
 | 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340) |
-| ✅ **Quality** | 62 offline tests (pytest): the network is mocked and a temporary database is used |
+| ✅ **Quality** | 64 offline tests (pytest): the network is mocked and a temporary database is used |
 
 <br>
 
@@ -58,7 +56,7 @@
 | **Institution / course** | *[institution, department, course]* |
 | **Submission** | *[month and year]* |
 | **Developed on** | Oracle Linux Server 10.2 (UEK kernel 6.12, GNOME 47 on Wayland) |
-| **Setup commands provided for** | Oracle Linux 10 · Debian-based · Fedora-based (see [Section 9](#s9)) |
+| **Setup commands provided for** | Oracle Linux 10.2 only (see [Section 9](#s9)) |
 | **AI assistance** | ChatGPT Codex 5.6 Terra (initial planning), Claude Sonnet 5.5 (development), Claude Fable 5.1 & JetBrains Junie via JetBrains AIR (final polishing) |
 
 > [!IMPORTANT]
@@ -217,10 +215,10 @@ place names ─► search (Photon, Nominatim as backup) ─► route (FOSSGIS bi
 | ⚙️ **Physics engine** (`physics.py`) | Gravitational resistance, rolling resistance (10 surfaces to choose from, plus two used by local reports), aerodynamic drag using the wind component along the direction of travel, great-circle distance and compass bearing. No input/output, so it is fully testable. |
 | 🧮 **Route analysis** (`analysis.py`) | Builds chunks, merges the physics with wind data, applies local knowledge, saves the results and returns everything the interface shows. If the weather service fails it continues with calm wind and a warning; a database failure never loses the results. |
 | 📌 **Local knowledge** | A user records a place, a problem type (waterlogged, potholes, loose gravel, roadworks), a radius and a note. Chunks within the radius get a worse surface (never a better one) and a lower speed. Resolved reports are kept (`is_active = 0`), never deleted, so history is preserved. |
-| 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. The History tab summarises the runs and exports the table to CSV. |
+| 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. The History tab summarises the runs, lets you reload a past run's chunk details, and exports the table to CSV. |
 | 🖥️ **Responsive GUI** (`gui.py`) | Three tabs (Analyse, Local knowledge, History), an elevation profile and a shortcut to report a problem on a selected chunk. Place search and analysis run on a background `QThread`, so the window never freezes. Every failure (no internet, rate limit, place not found) gets its own plain-language message. |
 | 📉 **API budget control** | Elevation only at chunk boundaries, wind once per 5 km, route caching, short retries on busy answers, and elevation fail-over to a second provider (see 3.4). |
-| ✅ **Test suite** | 62 offline `pytest` tests (physics, database, analysis, API failures, headless GUI). The network is mocked and a temporary database is used. |
+| ✅ **Test suite** | 64 offline `pytest` tests (physics, database, analysis, API failures, headless GUI). The network is mocked and a temporary database is used. |
 
 ### 3.4 Design decision worth explaining: the API call budget
 
@@ -855,7 +853,7 @@ uv run pytest
 uv run main.py
 ```
 
-All 62 tests should pass (the last line of the output reads `62 passed`). `pytest` is a development
+All 64 tests should pass (the last line of the output reads `64 passed`). `pytest` is a development
 dependency, so `uv sync` installs it; if it is missing, add it once with `uv add --dev pytest`. The GUI tests
 run without a screen (Qt's "offscreen" platform) and no test uses the network. The first run of the
 application creates `data/cycloroute.db` and `logs/cycloroute.log`. The first analysis of a new route needs
