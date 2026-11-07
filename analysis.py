@@ -235,8 +235,8 @@ def short_name(place: dict) -> str:
     return place["display_name"].split(",")[0].strip()
 
 
-def _load_route_data(start: dict, end: dict, report, use_cache: bool):
-    """Return the route as chunks with elevation and gradient. Uses the network only when needed."""
+def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> tuple:
+    """Return (chunks, warnings) where warnings is a list of strings. Uses the network only when needed."""
     key = _cache_key(start, end)
     cache = _load_cache()
     cached = cache.get(key) if use_cache else None
@@ -251,7 +251,11 @@ def _load_route_data(start: dict, end: dict, report, use_cache: bool):
             if chunks and len(elevations) == len(chunks) + 1:
                 report("Using saved route data...")
                 add_gradients(chunks, elevations)
-                return chunks
+                warnings = []
+                filled = cached.get("filled", 0)
+                if filled:
+                    warnings.append(f"{filled} elevation point(s) were missing and estimated from neighbours.")
+                return chunks, warnings
 
     report("Finding a cycling route...")
     coords = api_handler.get_route(start["lat"], start["lon"], end["lat"], end["lon"])
@@ -263,12 +267,13 @@ def _load_route_data(start: dict, end: dict, report, use_cache: bool):
     report(f"Reading elevation at {len(chunks) + 1} points...")
     raw_elevations = api_handler.get_elevations(boundary_points(chunks))
     elevations, filled_count = fill_missing(raw_elevations)
-    cache[key] = {"points": points, "elevations": elevations}
+    cache[key] = {"points": points, "elevations": elevations, "filled": filled_count}
     _save_cache(cache)
     add_gradients(chunks, elevations)
+    warnings = []
     if filled_count:
-        return chunks, f"{filled_count} elevation point(s) were missing and estimated from neighbours."
-    return chunks
+        warnings.append(f"{filled_count} elevation point(s) were missing and estimated from neighbours.")
+    return chunks, warnings
 
 
 def analyse_route(start, end, mass: float, v_bike: float, surface: str = "asphalt",
@@ -287,13 +292,7 @@ def analyse_route(start, end, mass: float, v_bike: float, surface: str = "asphal
     start = resolve_place(start, bias)
     end = resolve_place(end, bias)
 
-    result = _load_route_data(start, end, report, use_cache)
-    if isinstance(result, tuple):
-        chunks, elev_warning = result
-        warnings = [elev_warning]
-    else:
-        chunks = result
-        warnings = []
+    chunks, warnings = _load_route_data(start, end, report, use_cache)
     sample_points = assign_wind_samples(chunks)
 
     report("Fetching wind...")

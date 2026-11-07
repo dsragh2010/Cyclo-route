@@ -198,3 +198,31 @@ def test_wind_samples_one_per_five_km():
     samples = analysis.assign_wind_samples(chunks)
     assert len(samples) == 3
     assert chunks[0]["wind_index"] == 0 and chunks[-1]["wind_index"] == 2
+
+
+def test_cache_preserves_elevation_warning(fake_api, monkeypatch):
+    """If the first run fills missing elevations, the cached second run must warn too."""
+    elevations_called = 0
+
+    def get_elevations(points):
+        nonlocal elevations_called
+        elevations_called += 1
+        first = points[0]
+        # Return None for every other point to simulate missing data
+        values = []
+        for i, p in enumerate(points):
+            if i % 2 == 0:
+                values.append(0.01 * physics.haversine_distance(*first, *p))
+            else:
+                values.append(None)
+        return values
+
+    monkeypatch.setattr(api_handler, "get_elevations", get_elevations)
+
+    end = end_for(fake_api["route"])
+    result1 = analysis.analyse_route(START, end, mass=85, v_bike=6, surface="asphalt")
+    assert any("elevation point" in w for w in result1["warnings"])
+    # Second run uses the cache: elevation API is not called again
+    result2 = analysis.analyse_route(START, end, mass=85, v_bike=6, surface="asphalt")
+    assert elevations_called == 1  # cache hit, no new elevation call
+    assert any("elevation point" in w for w in result2["warnings"])  # same warning re-emitted
