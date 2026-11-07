@@ -2,22 +2,17 @@
 
 ## Bugs found while developing
 
-These were discovered and fixed during the initial 10-day build.
+These were discovered and fixed by the author during the initial 10-day build.
 
 | # | Bug | Fix |
 |---|---|---|
 | 1 | Wind direction is meteorological "blowing FROM" but the physics needs "blowing TOWARDS". A wrong test result (26.68 N instead of 5.51 N) exposed this. | Flip wind direction 180° inside `aerodynamic_drag()` before computing the relative velocity. |
-| 2 | First version sent every route point for elevation and every chunk for wind — ~340 API calls for a 40 km route (estimate, not measured), triggering HTTP 429. | Elevation only at chunk boundaries, wind once per 5 km, route caching, batched requests. Total drops to ~90 calls. |
-| 3 | `database.create_tables()` and DB reads in `gui.py` had no try/except — a locked or corrupt DB would surface as a traceback. | All DB calls now guarded with try/except and friendly dialogs. |
-| 4 | Cache read assumed `cached["elevations"]` and `cached["points"]` always exist — a crashed run or hand-edited file raised KeyError. | Cache read in `_load_route_data()` now uses `.get()` with safe defaults; corrupted entries fall through to re-fetch. |
-| 5 | `add_gradients()` divided by `chunk["length"]` — a zero-length chunk from duplicated consecutive points would crash. | Added guard: zero-length chunks get gradient 0. |
-| 6 | Missing elevation points were silently forward-filled with no warning to the user. | `fill_missing()` now returns a count of filled points; the user sees a warning. |
-| 7 | Start == end was not checked before analysis — failed later with "too close together" after network calls. | `on_analyse()` now checks coordinates match and rejects early. |
-| 8 | Place input for Analyse accepted raw text without requiring a dropdown pick — could analyse the wrong "Salem". | Both Analyse and Local Knowledge now require a dropdown-chosen place (dict). |
-| 9 | Magic numbers (chunk size, thinning step, batch sizes, timeouts, API URLs, GUI defaults) scattered across modules. | All moved to `config.py` as named constants. |
-| 10 | `print()` statements and no logging module. | Replaced with `logging` module writing to `logs/cycloroute.log` (gitignored). |
-| 11 | `database.insert_segment()` parameter named `bearing` shadowed `physics.bearing()` function name. | Renamed to `bearing_deg`. |
-| 12 | Generated data (`data/cycloroute.db`, `data/route_cache.json`, `__pycache__/`, `.idea/`) committed to git. | Created `.gitignore` and untracked all generated files. |
+| 2 | Stray module-level `insert_route()` calls in `database.py` (and test code in `api_handler.py`) re-ran on every import, creating 7 duplicate route rows. | Moved all insert calls into functions or `if __name__ == "__main__"` guards. |
+| 3 | 775 route points sent for elevation but only 639 values returned — the rest were silently lost. | Results are now keyed by coordinate so each point gets its own elevation, even if the API skips some. |
+| 4 | First version sent every route point for elevation and every chunk for wind — ~340 API calls for a 40 km route (estimate, not measured), triggering HTTP 429. | Elevation only at chunk boundaries, wind once per 5 km, route caching, batched requests. Total drops to ~90 coordinates. |
+| 5 | Indentation bug in the cache code: the `return` statement was inside the `if cached` block, so the code after the block ran even when the condition failed. | Fixed indentation so the return is at the correct level. |
+| 6 | A parameter named `bearing` in `database.insert_segment()` shadowed the `physics.bearing()` function name. | Renamed to `bearing_deg`. (In `physics.aerodynamic_drag()` the parameter was `bearing_deg` → `travel_bearing` for clarity, but it was not actually shadowing.) |
+| 7 | `CREATE TABLE IF NOT EXISTS` does not alter an existing table — adding a column requires `DROP TABLE` + recreate or `ALTER TABLE`. | Schema migration uses `ALTER TABLE ADD COLUMN` when the table already exists. |
 
 ## Issues found in the final AI-assisted code review
 
@@ -25,14 +20,23 @@ These were discovered during the final polishing pass and are either already fix
 
 | # | Issue | Status |
 |---|---|---|
-| 1 | `_load_route_data()` sometimes returned just `chunks` and sometimes `(chunks, warning)` — the caller had to use `isinstance` to tell. | Fixed: now always returns `(chunks, warnings)` where warnings is a list. |
-| 2 | Cache entries did not store the number of filled elevation points, so a cached route never re-emitted the "elevation points were missing" warning. | Fixed: cache now stores `"filled"` key; on hit the same warning is re-emitted. |
-| 3 | `_get_json()` in `api_handler.py` used `assert` to prove `response` was not `None` after the retry loop. | Fixed: type annotation changed from `Response \| None` to `Response`; the loop always assigns before the code after it can run. |
-| 4 | `gui.make_table()` accepted `list` but was called with a `tuple` (the `RESULT_HEADERS` constant), causing a mypy error. | Fixed: signature now accepts `Sequence[str]`. |
-| 5 | `QComboBox.lineEdit()` can return `None` per the Qt stubs, but `gui.py` called methods on it without checking. | Fixed: explicit `assert line_edit is not None` after `setEditable(True)`, which guarantees a non-None value. |
-| 6 | `_get_run_at_row()` in `gui.py` re-queried the database to find the exact `logged_at` timestamp for a history row, instead of storing it on the cell. | Fixed: `refresh_history()` now stores `(route_id, logged_at)` on the first cell with `Qt.UserRole`; `_get_run_at_row()` deleted. |
-| 7 | No test verified that every surface in `SURFACE_OPTIONS` and `KNOWLEDGE_KINDS` has an entry in `SURFACE_CRR`. | Fixed: added `test_surface_options_all_in_crr`. |
-| 8 | `[project.scripts]` in `pyproject.toml` defined an entry point `cycloroute` but there was no `[build-system]` to install it. | Fixed: section removed; the README already uses `uv run main.py`. |
+| 1 | `database.create_tables()` and DB reads in `gui.py` had no try/except — a locked or corrupt DB would surface as a traceback. | Fixed: all DB calls now guarded with try/except and friendly dialogs. |
+| 2 | Cache read assumed `cached["elevations"]` and `cached["points"]` always exist — a crashed run or hand-edited file raised KeyError. | Fixed: cache read in `_load_route_data()` now uses `.get()` with safe defaults; corrupted entries fall through to re-fetch. |
+| 3 | `add_gradients()` divided by `chunk["length"]` — a zero-length chunk from duplicated consecutive points would crash. | Fixed: zero-length chunks get gradient 0. |
+| 4 | Missing elevation points were silently forward-filled with no warning to the user. | Fixed: `fill_missing()` now returns a count of filled points; the user sees a warning. |
+| 5 | Start == end was not checked before analysis — failed later with "too close together" after network calls. | Fixed: `on_analyse()` now checks coordinates match and rejects early. |
+| 6 | Place input for Analyse accepted raw text without requiring a dropdown pick — could analyse the wrong "Salem". | Fixed: both Analyse and Local Knowledge now require a dropdown-chosen place (dict). |
+| 7 | Magic numbers (chunk size, thinning step, batch sizes, timeouts, API URLs, GUI defaults) scattered across modules. | Fixed: all moved to `config.py` as named constants. |
+| 8 | `print()` statements and no logging module. | Fixed: replaced with `logging` module writing to `logs/cycloroute.log` (gitignored). |
+| 9 | Generated data (`data/cycloroute.db`, `data/route_cache.json`, `__pycache__/`, `.idea/`) committed to git. | Fixed: created `.gitignore` and untracked all generated files. |
+| 10 | `_load_route_data()` sometimes returned just `chunks` and sometimes `(chunks, warning)` — the caller had to use `isinstance` to tell. | Fixed: now always returns `(chunks, warnings)` where warnings is a list. |
+| 11 | Cache entries did not store the number of filled elevation points, so a cached route never re-emitted the "elevation points were missing" warning. | Fixed: cache now stores `"filled"` key; on hit the same warning is re-emitted. |
+| 12 | `_get_json()` in `api_handler.py` used `assert` to prove `response` was not `None` after the retry loop. | Fixed: type annotation changed from `Response \| None` to `Response`; the loop always assigns before the code after it can run. |
+| 13 | `gui.make_table()` accepted `list` but was called with a `tuple` (the `RESULT_HEADERS` constant), causing a mypy error. | Fixed: signature now accepts `Sequence[str]`. |
+| 14 | `QComboBox.lineEdit()` can return `None` per the Qt stubs, but `gui.py` called methods on it without checking. | Fixed: explicit `if line_edit is None: raise RuntimeError(...)` after `setEditable(True)`, which guarantees a non-None value. |
+| 15 | `_get_run_at_row()` in `gui.py` re-queried the database to find the exact `logged_at` timestamp for a history row, instead of storing it on the cell. | Fixed: `refresh_history()` now stores `(route_id, logged_at)` on the first cell with `Qt.UserRole`; `_get_run_at_row()` deleted. |
+| 16 | No test verified that every surface in `SURFACE_OPTIONS` and `KNOWLEDGE_KINDS` has an entry in `SURFACE_CRR`. | Fixed: added `test_surface_options_all_in_crr`. |
+| 17 | `[project.scripts]` in `pyproject.toml` defined an entry point `cycloroute` but there was no `[build-system]` to install it. | Fixed: section removed; the README already uses `uv run main.py`. |
 
 ## Design decisions
 
