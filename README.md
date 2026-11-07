@@ -41,7 +41,7 @@
 | 📌 **Local knowledge** | Riders can flag a place (for example "waterlogged"); chunks near it switch to a worse surface and a lower speed |
 | 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work; export to CSV in one click |
 | 🖥️ **Interface** | PySide6 desktop app with Analyse, Local knowledge and History tabs; slow network calls run on a background thread, so the window never freezes |
-| 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340, estimate, not measured) |
+| 🌐 **API budget** | ≈ 90 coordinates for a 40 km route (about 81 elevation + 8 wind, calculated); a naive version needed ≈ 340 (estimate, not measured) |
 | ✅ **Quality** | 67 offline tests (pytest): the network is mocked and a temporary database is used |
 
 <br>
@@ -216,13 +216,15 @@ place names ─► search (Photon, Nominatim as backup) ─► route (FOSSGIS bi
 
 The free Open-Meteo service allows 600 calls per minute, 5,000 per hour and 10,000 per day (per the
 provider's documentation at time of writing), and counts **every coordinate in a request as one call**.
-The first version sent every route point for elevation and every chunk for wind, about 340 calls for a
-40 km route (estimate, not measured), which triggered HTTP 429 (too many requests). The fix has four parts:
+The first version sent every route point for elevation and every chunk for wind, about 340 coordinates
+for a 40 km route (estimate, not measured), which triggered HTTP 429 (too many requests). The fix has
+four parts:
 
 1. A chunk's gradient needs only the heights at its two ends, so elevation is requested **at chunk
    boundaries only**.
 2. Weather models are coarse, so wind is sampled **once per 5 km** block. The total drops to roughly
-   90 calls for the same route.
+   90 coordinates for the same route (about 81 elevation + 8 wind, calculated for a 40 km route).
+   Measured example: Chennai to Chengalpattu, 68.1 km = 112 elevation + 14 wind = 126 coordinates.
 3. If Open-Meteo still refuses, the **whole** route is re-requested from OpenTopoData (whose limit
    counts requests, not points). Providers are **never mixed inside one route**, because two
    elevation datasets differ by a few metres, which would distort the gradient where they meet.
