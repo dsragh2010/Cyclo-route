@@ -177,18 +177,21 @@ def test_helpers():
     assert gui.pretty("paving_stones") == "Paving stones"
 
 
-def test_history_reload_with_two_routes(app, window):
+def test_history_reload_with_two_routes(app, window, monkeypatch):
     """Two runs of different routes: reloading each row shows the correct chunks."""
     import database
 
-    # Route 1: "A to B" with 1 chunk
+    # Fix the timestamp so both runs share the same logged_at
+    monkeypatch.setattr(database, "now_text", lambda: "2025-01-01T00:00:00.000")
+
+    # Route "A to B" with 1 chunk (surface: asphalt)
     route_id_1 = database.insert_route("A to B", "A", "B")
     database.insert_segment_logs([{
         "route_id": route_id_1, "chunk_index": 0, "length": 500.0, "gradient": 1.0, "surface": "asphalt",
         "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
         "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0}])
 
-    # Route 2: "C to D" with 2 chunks
+    # Route "C to D" with 2 chunks (surfaces: gravel and sand)
     route_id_2 = database.insert_route("C to D", "C", "D")
     database.insert_segment_logs([
         {"route_id": route_id_2, "chunk_index": 0, "length": 400.0, "gradient": 2.0, "surface": "gravel",
@@ -202,15 +205,27 @@ def test_history_reload_with_two_routes(app, window):
     window.refresh_history()
     assert window.history_table.rowCount() == 2
 
-    # Reload the second row (Route 2, newest first)
-    window.history_table.selectRow(1)
+    # Find rows by route name (column 1) since both runs share the same logged_at
+    row_ab = None
+    row_cd = None
+    for r in range(window.history_table.rowCount()):
+        name = window.history_table.item(r, 1).text()
+        if name == "A to B":
+            row_ab = r
+        elif name == "C to D":
+            row_cd = r
+    assert row_ab is not None, "Route 'A to B' not found in history table"
+    assert row_cd is not None, "Route 'C to D' not found in history table"
+
+    # Reload "A to B": should show 1 chunk with Asphalt
+    window.history_table.selectRow(row_ab)
     window.on_reload_history()
-    assert window.reloaded_table.rowCount() == 1  # Route 1 has 1 chunk
+    assert window.reloaded_table.rowCount() == 1
     assert window.reloaded_table.item(0, 3).text() == "Asphalt"
 
-    # Reload the first row (Route 1, actually Route 2 since newest first)
-    window.history_table.selectRow(0)
+    # Reload "C to D": should show 2 chunks with Gravel and Sand
+    window.history_table.selectRow(row_cd)
     window.on_reload_history()
-    assert window.reloaded_table.rowCount() == 2  # Route 2 has 2 chunks
+    assert window.reloaded_table.rowCount() == 2
     assert window.reloaded_table.item(0, 3).text() == "Gravel"
     assert window.reloaded_table.item(1, 3).text() == "Sand"
