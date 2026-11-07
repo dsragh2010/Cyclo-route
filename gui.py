@@ -1,6 +1,7 @@
 """The PySide6 window. It only collects input and shows results; the work is done in other modules."""
 
 import logging
+from collections.abc import Sequence
 
 from PySide6.QtCore import QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
@@ -120,7 +121,7 @@ def make_item(text: str, numeric: bool = False) -> QTableWidgetItem:
     return item
 
 
-def make_table(headers: list) -> QTableWidget:
+def make_table(headers: Sequence[str]) -> QTableWidget:
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -252,10 +253,12 @@ class PlaceSelector(QWidget):
         self._busy = False
 
         self.combo = QComboBox()
-        self.combo.setEditable(True)
+        self.combo.setEditable(True)  # makes lineEdit() return a real QLineEdit, not None
         self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.combo.lineEdit().setPlaceholderText(placeholder)
-        self.combo.lineEdit().returnPressed.connect(self.search)
+        line_edit = self.combo.lineEdit()
+        assert line_edit is not None  # safe: setEditable(True) guarantees a non-None line edit
+        line_edit.setPlaceholderText(placeholder)
+        line_edit.returnPressed.connect(self.search)
         self.button = QPushButton("Find")
         self.button.setObjectName("ghost")
         self.button.clicked.connect(self.search)
@@ -780,11 +783,11 @@ class MainWindow(QMainWindow):
 
     def _get_run_at_row(self, row: int):
         """Return the run dict for a given table row, or None if the row is invalid."""
-        try:
-            self.history_table.item(row, 1).text()  # validate row exists
-            logged_at_text = self.history_table.item(row, 0).text()
-        except (AttributeError, IndexError):
+        item_route = self.history_table.item(row, 1)
+        item_time = self.history_table.item(row, 0)
+        if item_route is None or item_time is None:
             return None
+        logged_at_text = item_time.text()
         # Re-fetch from DB to get the exact logged_at timestamp (table shows truncated)
         runs = database.get_run_history()
         for run in runs:
