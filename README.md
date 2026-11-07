@@ -14,7 +14,7 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-41CD52?logo=qt&logoColor=white&style=for-the-badge)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white&style=for-the-badge)
 ![uv](https://img.shields.io/badge/Environment-uv-DE5FE9?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-64%20passing-2EA44F?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-67%20passing-2EA44F?style=for-the-badge)
 
 ![Oracle Linux](https://img.shields.io/badge/Oracle%20Linux%2010.2-only%20supported%20platform-F80000?logo=oracle&logoColor=white&style=flat-square)
 
@@ -42,7 +42,7 @@
 | 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work; export to CSV in one click |
 | 🖥️ **Interface** | PySide6 desktop app with Analyse, Local knowledge and History tabs; slow network calls run on a background thread, so the window never freezes |
 | 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340) |
-| ✅ **Quality** | 64 offline tests (pytest): the network is mocked and a temporary database is used |
+| ✅ **Quality** | 67 offline tests (pytest): the network is mocked and a temporary database is used |
 
 <br>
 
@@ -74,7 +74,7 @@ sudo dnf install git unzip xcb-util-cursor            # OS packages (Step 1 expl
 curl -LsSf https://astral.sh/uv/install.sh | sh       # install uv, then open a NEW terminal
 cd ~/PycharmProjects/Cycloroute                       # the project folder (capital C)
 uv sync --locked                                      # create .venv with the exact locked versions
-uv run pytest                                         # 64 tests, all should pass
+uv run pytest                                         # 67 tests, all should pass
 uv run main.py                                        # start the application
 ```
 
@@ -210,7 +210,7 @@ place names ─► search (Photon, Nominatim as backup) ─► route (FOSSGIS bi
 | 🗃️ **Data logger** | Each run stores one row per chunk (inputs and outputs) in `segment_logs`. All rows of one run share the same timestamp. The History tab summarises the runs, lets you reload a past run's chunk details, and exports the table to CSV. |
 | 🖥️ **Responsive GUI** (`gui.py`) | Three tabs (Analyse, Local knowledge, History), an elevation profile and a shortcut to report a problem on a selected chunk. Place search and analysis run on a background `QThread`, so the window never freezes. Every failure (no internet, rate limit, place not found) gets its own plain-language message. |
 | 📉 **API budget control** | Elevation only at chunk boundaries, wind once per 5 km, route caching, short retries on busy answers, and elevation fail-over to a second provider (see 3.4). |
-| ✅ **Test suite** | 64 offline `pytest` tests (physics, database, analysis, API failures, headless GUI). The network is mocked and a temporary database is used. |
+| ✅ **Test suite** | 67 offline `pytest` tests (physics, database, analysis, API failures, headless GUI). The network is mocked and a temporary database is used. |
 
 ### 3.4 Design decision worth explaining: the API call budget
 
@@ -308,6 +308,7 @@ requests). The fix has four parts:
   functions (covered by tests), but the analysis writes only to `routes` and `segment_logs`, which already hold
   the same per-chunk inputs, including the wind snapshot.
 - `pandas` is imported only by the CSV export (`database.export_logs_csv`). All numerical work uses Python's `math` module.
+  NumPy was planned but the formulas are scalar so Python's `math` module is used instead.
 
 ### Future work
 
@@ -361,7 +362,6 @@ author at every step.
 | `PySide6` | 6.12.0 | Qt 6 bindings: windows, tabs, tables, threads, signals | ✅ Yes (`gui.py`, `main.py`) |
 | `requests` | 2.34.2 | HTTP client for all web services | ✅ Yes (`api_handler.py`) |
 | `pandas` | 3.0.6 | Tabular data: reads `segment_logs` and writes the CSV export | ✅ Yes (`database.py`, CSV export only) |
-| `pytest` | development dependency, version in `uv.lock` | Test runner: fixtures, `monkeypatch`, temporary folders | ✅ Yes (`tests/`, `conftest.py`) |
 
 **Installed automatically** as dependencies of the packages above:
 
@@ -376,10 +376,19 @@ author at every step.
 | `certifi` | 2026.7.22 | `requests`: trusted HTTPS certificate authorities |
 | `charset-normalizer` | 3.5.2 | `requests`: detects the text encoding of responses |
 | `idna` | 3.20 | `requests`: international domain names |
+| `numpy` | 2.5.4 | `pandas`: numerical arrays (installed by pandas, not used directly) |
 | `python-dateutil` | 2.9.0.post0 | `pandas`: date handling |
 | `six` | 1.17.0 | `python-dateutil`: Python 2/3 compatibility helpers |
 | `tzdata` | 2026.5 | `pandas`: time-zone database |
 | `pluggy`, `iniconfig`, `packaging`, `pygments` | see `uv.lock` | `pytest`: plugin system, config parsing, version handling, readable output |
+
+**Development tools** (declared in `pyproject.toml` `[dependency-groups]`):
+
+| Package | Version | Purpose |
+|---|---|---|
+| `ruff` | 0.17.4 | Fast linter and formatter |
+| `mypy` | 2.4.1 | Static type checker |
+| `pytest-cov` | 7.1.0 | Test coverage reporting for pytest |
 
 **Python standard library modules used:** `sqlite3` (database), `math` (trigonometry and physics
 formulas), `json` (route cache), `pathlib` (file paths), `time` (pauses and retries between API calls),
@@ -498,7 +507,7 @@ The route totals are the sums of distance, time and energy over all chunks.
 - **Event-driven GUI programming.** Widgets, layouts, signals and slots, and a stylesheet for appearance.
 - **Concurrency.** A `QThread` worker runs slow network calls so the GUI thread stays responsive.
   Results return through signals, because widgets must only be touched from the GUI thread.
-- **Automated testing.** 64 `pytest` tests with a fixture (`temp_db`) that gives every test its own empty
+- **Automated testing.** 67 `pytest` tests with a fixture (`temp_db`) that gives every test its own empty
   database, `monkeypatch` to replace the network and file paths, and headless (offscreen) GUI tests that run
   the real window with the analysis replaced by a fake.
 - **Graceful degradation.** If the weather service fails, the analysis continues with calm wind and a visible
@@ -524,12 +533,15 @@ Cycloroute/
 ├── physics.py      force and geometry calculations, no input/output
 ├── api_handler.py  all network calls (place search, routing, elevation, wind) and the ApiError family
 ├── database.py     all SQLite reads and writes, schema creation and upgrade, CSV export
+├── config.py       named constants (API URLs, timeouts, batch sizes, chunk size, GUI defaults)
 ├── conftest.py     shared pytest fixture: a temporary database and route cache for every test
-├── tests/          64 offline tests: physics, database, analysis, api_handler, gui
-├── docs/           screenshot used in this README
+├── tests/          67 offline tests: physics, database, analysis, api_handler, gui
+├── docs/           ARCHITECTURE.md and DEVELOPMENT_NOTES.md
 ├── data/           cycloroute.db and route_cache.json are created here at run time
 ├── logs/           cycloroute.log is created here at run time (gitignored)
-└── pyproject.toml, uv.lock, README.md, config.py
+├── CHANGELOG.md    notable changes
+├── LICENSE         MIT licence
+└── pyproject.toml, uv.lock, README.md
 ```
 
 **Database `data/cycloroute.db` (SQLite).** Tables written by the current application:
@@ -755,7 +767,7 @@ uv run pytest
 uv run main.py
 ```
 
-All 64 tests should pass (the last line of the output reads `64 passed`). `pytest` is a development
+All 67 tests should pass (the last line of the output reads `67 passed`). `pytest` is a development
 dependency, so `uv sync` installs it; if it is missing, add it once with `uv add --dev pytest`. The GUI tests
 run without a screen (Qt's "offscreen" platform) and no test uses the network. The first run of the
 application creates `data/cycloroute.db` and `logs/cycloroute.log`. The first analysis of a new route needs
