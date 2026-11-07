@@ -41,7 +41,7 @@
 | 📌 **Local knowledge** | Riders can flag a place (for example "waterlogged"); chunks near it switch to a worse surface and a lower speed |
 | 🗃️ **Data** | Every run is logged to SQLite, one row per chunk, as a dataset for future predictive work; export to CSV in one click |
 | 🖥️ **Interface** | PySide6 desktop app with Analyse, Local knowledge and History tabs; slow network calls run on a background thread, so the window never freezes |
-| 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340) |
+| 🌐 **API budget** | ≈ 90 web calls for a 40 km route (a naive version needed ≈ 340, estimate, not measured) |
 | ✅ **Quality** | 67 offline tests (pytest): the network is mocked and a temporary database is used |
 
 <br>
@@ -214,10 +214,10 @@ place names ─► search (Photon, Nominatim as backup) ─► route (FOSSGIS bi
 
 ### 3.4 Design decision worth explaining: the API call budget
 
-The free Open-Meteo service allows 600 calls per minute, 5,000 per hour and 10,000 per day, and counts
-**every coordinate in a request as one call**. The first version sent every route point for elevation
-and every chunk for wind, about 340 calls for a 40 km route, which triggered HTTP 429 (too many
-requests). The fix has four parts:
+The free Open-Meteo service allows 600 calls per minute, 5,000 per hour and 10,000 per day (per the
+provider's documentation at time of writing), and counts **every coordinate in a request as one call**.
+The first version sent every route point for elevation and every chunk for wind, about 340 calls for a
+40 km route (estimate, not measured), which triggered HTTP 429 (too many requests). The fix has four parts:
 
 1. A chunk's gradient needs only the heights at its two ends, so elevation is requested **at chunk
    boundaries only**.

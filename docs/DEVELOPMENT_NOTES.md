@@ -7,7 +7,7 @@ These were discovered and fixed during the initial 10-day build.
 | # | Bug | Fix |
 |---|---|---|
 | 1 | Wind direction is meteorological "blowing FROM" but the physics needs "blowing TOWARDS". A wrong test result (26.68 N instead of 5.51 N) exposed this. | Flip wind direction 180° inside `aerodynamic_drag()` before computing the relative velocity. |
-| 2 | First version sent every route point for elevation and every chunk for wind — ~340 API calls for a 40 km route, triggering HTTP 429. | Elevation only at chunk boundaries, wind once per 5 km, route caching, batched requests. Total drops to ~90 calls. |
+| 2 | First version sent every route point for elevation and every chunk for wind — ~340 API calls for a 40 km route (estimate, not measured), triggering HTTP 429. | Elevation only at chunk boundaries, wind once per 5 km, route caching, batched requests. Total drops to ~90 calls. |
 | 3 | `database.create_tables()` and DB reads in `gui.py` had no try/except — a locked or corrupt DB would surface as a traceback. | All DB calls now guarded with try/except and friendly dialogs. |
 | 4 | Cache read assumed `cached["elevations"]` and `cached["points"]` always exist — a crashed run or hand-edited file raised KeyError. | Cache read in `_load_route_data()` now uses `.get()` with safe defaults; corrupted entries fall through to re-fetch. |
 | 5 | `add_gradients()` divided by `chunk["length"]` — a zero-length chunk from duplicated consecutive points would crash. | Added guard: zero-length chunks get gradient 0. |
