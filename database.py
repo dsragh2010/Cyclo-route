@@ -313,6 +313,18 @@ def get_run_history(limit: int = 50) -> list[dict]:
         ))
 
 
+def get_segment_logs_for_run(route_id: int, logged_at: str) -> list[dict]:
+    """Return every chunk row for one past analysis run so the GUI can reload it.
+
+    Identified by (route_id, logged_at) — the same grouping key as get_run_history.
+    """
+    with get_connection() as conn:
+        return _rows_to_dicts(conn.execute(
+            "SELECT * FROM segment_logs WHERE route_id = ? AND logged_at = ? ORDER BY chunk_index",
+            (route_id, logged_at),
+        ))
+
+
 def export_logs_csv(path) -> int:
     """Write the whole segment_logs table to a CSV file (the future ML dataset). Returns the row count."""
     import pandas  # imported here so the app starts without loading pandas

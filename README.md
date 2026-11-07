@@ -59,6 +59,7 @@
 | **Submission** | *[month and year]* |
 | **Developed on** | Oracle Linux Server 10.2 (UEK kernel 6.12, GNOME 47 on Wayland) |
 | **Setup commands provided for** | Oracle Linux 10 · Debian-based · Fedora-based (see [Section 9](#s9)) |
+| **AI assistance** | ChatGPT Codex 5.6 Terra (initial planning), Claude Sonnet 5.5 (development), Claude Fable 5.1 & JetBrains Junie via JetBrains AIR (final polishing) |
 
 > [!IMPORTANT]
 > The program was **developed on Oracle Linux 10.2 only**. Section 9 also gives setup
@@ -71,6 +72,11 @@
 <a id="quick-start"></a>
 
 ## 🚀 Quick start (Oracle Linux 10)
+
+> [!WARNING]
+> **These commands are for Oracle Linux 10.2 only.** Package names and package managers differ
+> between Linux distributions. If you are on Debian, Ubuntu, Fedora or another distribution,
+> follow the distribution-specific instructions in [Section 9](#s9) instead.
 
 ```bash
 sudo dnf install git unzip xcb-util-cursor            # OS packages (Step 1 explains each)
@@ -282,7 +288,7 @@ requests). The fix has four parts:
 > [!WARNING]
 > **Routing profile must be verified.** The application first asks the FOSSGIS routing server, which runs
 > OSRM with a bicycle profile, and falls back to the OSRM public demo server only if the first one fails or
-> finds no route (the fallback is written to `data/cycloroute.log`). The demo server's profile support has
+> finds no route (the fallback is written to `logs/cycloroute.log`). The demo server's profile support has
 > changed over time, and older documentation says it served only car routing, so a route that came from the
 > fallback may be a car route. Check the first server yourself with this command, which prints the route
 > distance from the bicycle server and from the demo server's car data (the word `driving` in the first
@@ -342,7 +348,23 @@ predictive model trained on `segment_logs` · shared local reports · packaging 
 | 🌿 **Git** | Version control. The database and the cache are excluded through `.gitignore`. |
 | 🔤 **Python 3.14** | Programming language. Managed by `uv`; the project requires 3.13 or newer. |
 
-### 5.2 Python packages (versions pinned in `uv.lock`)
+### 5.2 AI assistance
+
+This project used AI tools at different stages of development. The code was reviewed and understood by the
+author at every step.
+
+| Stage | Tool | What it did |
+|---|---|---|
+| **Initial planning** | ChatGPT Codex 5.6 Terra | Helped define the project scope, module boundaries, and the 10-day plan. |
+| **Development** | Claude Sonnet 5.5 | Used interactively to write and debug code, explain physics formulas, and design the database schema. |
+| **Final polishing** | Claude Fable 5.1 & JetBrains Junie via JetBrains AIR | Code quality improvements, robustness fixes, test additions, and documentation. |
+
+> [!NOTE]
+> **JetBrains AIR** (Artificial Intelligence Assistant for Developers) is the JetBrains AI coding assistant
+> integrated into PyCharm. JetBrains Junie is the autonomous programming agent that runs inside AIR,
+> handling multi-step tasks like refactoring, testing, and documentation updates.
+
+### 5.3 Python packages (versions pinned in `uv.lock`)
 
 **Direct dependencies**, declared in `pyproject.toml`:
 
@@ -377,7 +399,7 @@ formulas), `json` (route cache), `pathlib` (file paths), `time` (pauses and retr
 `datetime` (timestamps), `contextlib` (the database connection context manager), `logging` (log file) and
 `sys` (application start). The tests use `pytest`.
 
-### 5.3 External web services and data
+### 5.4 External web services and data
 
 | Service | Used for | Notes |
 |---|---|---|
@@ -494,7 +516,7 @@ The route totals are the sums of distance, time and energy over all chunks.
   the real window with the analysis replaced by a fake.
 - **Graceful degradation.** If the weather service fails, the analysis continues with calm wind and a visible
   warning; if saving to the database fails, the results are still shown.
-- **Logging.** The `logging` module writes to the console and to `data/cycloroute.log`. Unexpected errors are
+- **Logging.** The `logging` module writes to the console and to `logs/cycloroute.log`. Unexpected errors are
   logged with their traceback and shown to the user as a short message.
 - **Reproducible environments.** A virtual environment and a lock file (`uv.lock`) pin every package version.
 - **Version control.** Generated data (database, cache) is kept out of Git.
@@ -518,8 +540,9 @@ Cycloroute/
 ├── conftest.py     shared pytest fixture: a temporary database and route cache for every test
 ├── tests/          62 offline tests: physics, database, analysis, api_handler, gui
 ├── docs/           screenshot used in this README
-├── data/           cycloroute.db, route_cache.json and cycloroute.log are created here at run time
-└── pyproject.toml, uv.lock, README.md
+├── data/           cycloroute.db and route_cache.json are created here at run time
+├── logs/           cycloroute.log is created here at run time (gitignored)
+└── pyproject.toml, uv.lock, README.md, config.py
 ```
 
 **Database `data/cycloroute.db` (SQLite).** Tables written by the current application:
@@ -835,7 +858,7 @@ uv run main.py
 All 62 tests should pass (the last line of the output reads `62 passed`). `pytest` is a development
 dependency, so `uv sync` installs it; if it is missing, add it once with `uv add --dev pytest`. The GUI tests
 run without a screen (Qt's "offscreen" platform) and no test uses the network. The first run of the
-application creates `data/cycloroute.db` and `data/cycloroute.log`. The first analysis of a new route needs
+application creates `data/cycloroute.db` and `logs/cycloroute.log`. The first analysis of a new route needs
 internet access.
 
 ### Step 6 · Connect PyCharm
@@ -865,7 +888,7 @@ after the first run), and accept *Download missing driver files* when DataGrip o
 | `No place found for '...'` | Check the spelling, add the town or state, and press *Find* again. |
 | The window will not close | A search or an analysis is still running. Wait for the status-bar message, then close again (network calls time out after 20 s). |
 | `ModuleNotFoundError: No module named 'pytest'` | Add the test runner once with `uv add --dev pytest`, then `uv sync`. |
-| The log shows `Routing server ... failed` | The bicycle routing server was unreachable and the OSRM demo server was used instead; see the routing warning in Section 4. The log is `data/cycloroute.log`. |
+| The log shows `Routing server ... failed` | The bicycle routing server was unreachable and the OSRM demo server was used instead; see the routing warning in Section 4. The log is `logs/cycloroute.log`. |
 
 <br>
 

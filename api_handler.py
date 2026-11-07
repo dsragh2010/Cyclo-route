@@ -9,25 +9,11 @@ import time
 
 import requests
 
+import config
+
 log = logging.getLogger(__name__)
 
-HEADERS = {"User-Agent": "CycloRoute/1.0 (student project)"}  # public servers ask for an identifying agent
-TIMEOUT_S = 20
-RETRY_DELAY_S = 2  # waits 2 s, then 4 s, between retries
-
-NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-PHOTON_URL = "https://photon.komoot.io/api/"
-# The first server really routes for bicycles; the second is a fallback (its demo data is car-oriented).
-ROUTING_SERVERS = [
-    "https://routing.openstreetmap.de/routed-bike/route/v1/driving",
-    "https://router.project-osrm.org/route/v1/bicycle",
-]
-OPEN_METEO_ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
-OPEN_TOPO_DATA_URL = "https://api.opentopodata.org/v1/srtm90m"
-OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-
-ELEVATION_BATCH = 100  # both elevation services accept at most 100 points per request
-WIND_BATCH = 50
+HEADERS = {"User-Agent": config.USER_AGENT}  # public servers ask for an identifying agent
 
 
 class ApiError(Exception):
@@ -53,7 +39,7 @@ def _get_json(url: str, params: dict | None = None):
     response = None
     for attempt in range(3):
         try:
-            response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_S)
+            response = requests.get(url, params=params, headers=HEADERS, timeout=config.TIMEOUT_S)
         except requests.exceptions.Timeout as exc:  # checked first: ConnectTimeout is also a ConnectionError
             raise ApiError("The server took too long to answer. Try again in a moment.") from exc
         except requests.exceptions.ConnectionError as exc:
@@ -67,7 +53,7 @@ def _get_json(url: str, params: dict | None = None):
             except ValueError as exc:
                 raise ApiError("The server sent an answer that could not be read.") from exc
         if response.status_code in (429, 502, 503, 504) and attempt < 2:
-            time.sleep(RETRY_DELAY_S * (attempt + 1))
+            time.sleep(config.RETRY_DELAY_S * (attempt + 1))
             continue
         break
 
@@ -78,14 +64,14 @@ def _get_json(url: str, params: dict | None = None):
 
 # --------------------------------------------------------------------------- places
 
-def geocode_location(name: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+def geocode_location(name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
     """Exact place search (Nominatim). Returns [{'display_name', 'lat', 'lon'}, ...]."""
     params = {"q": name, "format": "json", "limit": limit}
     if bias:
         lat, lon = bias  # soft preference for results near this point (not a hard filter)
         params["viewbox"] = f"{lon - 1},{lat + 1},{lon + 1},{lat - 1}"
         params["bounded"] = 0
-    data = _get_json(NOMINATIM_URL, params)
+    data = _get_json(config.NOMINATIM_URL, params)
     places = []
     for item in data:
         places.append({
@@ -96,12 +82,12 @@ def geocode_location(name: str, limit: int = 5, bias: tuple | None = None) -> li
     return places
 
 
-def geocode_fuzzy(name: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+def geocode_fuzzy(name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
     """Typo-tolerant place search (Photon). Same return shape as geocode_location."""
     params = {"q": name, "limit": limit}
     if bias:
         params["lat"], params["lon"] = bias
-    data = _get_json(PHOTON_URL, params)
+    data = _get_json(config.PHOTON_URL, params)
     places = []
     for feature in data.get("features", []):
         lon, lat = feature["geometry"]["coordinates"]  # GeoJSON order is lon, lat
@@ -119,7 +105,7 @@ def geocode_fuzzy(name: str, limit: int = 5, bias: tuple | None = None) -> list[
     return places
 
 
-def search_places(text: str, limit: int = 5, bias: tuple | None = None) -> list[dict]:
+def search_places(text: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
     """Find candidates for what the user typed: fuzzy search first, exact search as a backup."""
     places = []
     try:
@@ -141,7 +127,7 @@ def get_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float
     """Cycling route as a list of [lon, lat] points. Tries each routing server in turn."""
     coords = f"{start_lon},{start_lat};{end_lon},{end_lat}"  # routing servers want lon,lat
     last_error = ApiError("No cycling route found between these two places.")
-    for base_url in ROUTING_SERVERS:
+    for base_url in config.ROUTING_SERVERS:
         try:
             data = _get_json(f"{base_url}/{coords}", {"overview": "full", "geometries": "geojson"})
         except NoInternetError:
@@ -179,14 +165,14 @@ def _batches(items: list, size: int):
 
 def _elevations_open_meteo(points: list) -> list:
     result = []
-    for number, batch in enumerate(_batches(points, ELEVATION_BATCH)):
+    for number, batch in enumerate(_batches(points, config.ELEVATION_BATCH)):
         if number:
-            time.sleep(0.3)  # be polite between batches
+            time.sleep(config.ELEVATION_OM_SLEEP_S)  # be polite between batches
         params = {
             "latitude": ",".join(f"{lat:.5f}" for lat, _ in batch),
             "longitude": ",".join(f"{lon:.5f}" for _, lon in batch),
         }
-        data = _get_json(OPEN_METEO_ELEVATION_URL, params)
+        data = _get_json(config.OPEN_METEO_ELEVATION_URL, params)
         values = data.get("elevation") if isinstance(data, dict) else None
         if not values or len(values) != len(batch):
             raise ApiError("The elevation service returned an unexpected answer.")
@@ -196,11 +182,11 @@ def _elevations_open_meteo(points: list) -> list:
 
 def _elevations_open_topo_data(points: list) -> list:
     result = []
-    for number, batch in enumerate(_batches(points, ELEVATION_BATCH)):
+    for number, batch in enumerate(_batches(points, config.ELEVATION_BATCH)):
         if number:
-            time.sleep(1.1)  # this service allows one request per second
+            time.sleep(config.ELEVATION_OTD_SLEEP_S)  # this service allows one request per second
         locations = "|".join(f"{lat:.5f},{lon:.5f}" for lat, lon in batch)
-        data = _get_json(OPEN_TOPO_DATA_URL, {"locations": locations})
+        data = _get_json(config.OPEN_TOPO_DATA_URL, {"locations": locations})
         results = data.get("results") if isinstance(data, dict) else None
         if not results or len(results) != len(batch):
             raise ApiError("The backup elevation service returned an unexpected answer.")
@@ -214,14 +200,14 @@ def _elevations_open_topo_data(points: list) -> list:
 def get_wind_for_points(points: list) -> list:
     """Current wind for each (lat, lon) point as (speed m/s, direction degrees it blows FROM)."""
     result = []
-    for batch in _batches(points, WIND_BATCH):
+    for batch in _batches(points, config.WIND_BATCH):
         params = {
             "latitude": ",".join(f"{lat:.4f}" for lat, _ in batch),
             "longitude": ",".join(f"{lon:.4f}" for _, lon in batch),
             "current": "wind_speed_10m,wind_direction_10m",
             "wind_speed_unit": "ms",
         }
-        data = _get_json(OPEN_METEO_FORECAST_URL, params)
+        data = _get_json(config.OPEN_METEO_FORECAST_URL, params)
         if isinstance(data, dict):  # one location comes back as an object, several as a list
             data = [data]
         if not isinstance(data, list) or len(data) != len(batch):

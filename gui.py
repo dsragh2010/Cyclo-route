@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+import config
 import database
-from analysis import KNOWLEDGE_KINDS, analyse_route
+from analysis import analyse_route
 from api_handler import ApiError, search_places
 from physics import SURFACE_OPTIONS
 
@@ -379,14 +380,14 @@ class MainWindow(QMainWindow):
         for key in SURFACE_OPTIONS:
             self.surface_box.addItem(pretty(key), key)
         self.mass_spin = QDoubleSpinBox()
-        self.mass_spin.setRange(30, 250)
+        self.mass_spin.setRange(config.MASS_MIN_KG, config.MASS_MAX_KG)
         self.mass_spin.setDecimals(1)
-        self.mass_spin.setValue(85)
+        self.mass_spin.setValue(config.DEFAULT_MASS_KG)
         self.mass_spin.setSuffix(" kg")
         self.speed_spin = QDoubleSpinBox()
-        self.speed_spin.setRange(5, 60)
+        self.speed_spin.setRange(config.SPEED_MIN_KMH, config.SPEED_MAX_KMH)
         self.speed_spin.setDecimals(1)
-        self.speed_spin.setValue(20)
+        self.speed_spin.setValue(config.DEFAULT_SPEED_KMH)
         self.speed_spin.setSuffix(" km/h")
         self.cache_box = QCheckBox("Reuse saved route data (faster, avoids rate limits)")
         self.cache_box.setChecked(True)
@@ -453,6 +454,17 @@ class MainWindow(QMainWindow):
         end = self.end_input.value()
         if not start or not end:
             self.show_error("Missing place", "Please enter a start and a destination.")
+            return
+        # Require a dropdown-chosen place (dict), not raw text — prevents wrong "Salem" issues
+        if not isinstance(start, dict):
+            self.show_error("Start not chosen", "Press Find and pick the start place from the list.")
+            return
+        if not isinstance(end, dict):
+            self.show_error("Destination not chosen", "Press Find and pick the destination from the list.")
+            return
+        # Validate start differs from end by coordinates
+        if start["lat"] == end["lat"] and start["lon"] == end["lon"]:
+            self.show_error("Same place", "Start and destination must be different places.")
             return
         mass = self.mass_spin.value()
         v_bike = self.speed_spin.value() / 3.6  # km/h -> m/s, the unit the physics uses
@@ -548,12 +560,12 @@ class MainWindow(QMainWindow):
         self.kn_place = PlaceSelector("Where? Search a place, or use 'Report issue' on the Analyse tab",
                                       self.run_task, self.get_bias, self.on_status)
         self.kn_kind = QComboBox()
-        for key, effect in KNOWLEDGE_KINDS.items():
+        for key, effect in config.KNOWLEDGE_KINDS.items():
             self.kn_kind.addItem(effect["label"], key)
         self.kn_radius = QDoubleSpinBox()
         self.kn_radius.setRange(50, 5000)
         self.kn_radius.setDecimals(0)
-        self.kn_radius.setValue(250)
+        self.kn_radius.setValue(config.DEFAULT_KNOWLEDGE_RADIUS_M)
         self.kn_radius.setSuffix(" m")
         self.kn_note = QLineEdit()
         self.kn_note.setPlaceholderText("What is the problem? e.g. knee-deep water after rain")
@@ -599,7 +611,7 @@ class MainWindow(QMainWindow):
             self.on_status("Press Find and pick a place first, or report from the Analyse tab.")
             return
         kind = self.kn_kind.currentData()
-        note = self.kn_note.text().strip() or KNOWLEDGE_KINDS[kind]["label"]
+        note = self.kn_note.text().strip() or config.KNOWLEDGE_KINDS[kind]["label"]
         try:
             database.insert_local_knowledge(note, kind, place["lat"], place["lon"], self.kn_radius.value())
         except Exception as exc:
@@ -618,14 +630,24 @@ class MainWindow(QMainWindow):
         row = rows[0].row()
         report_id = int(self.kn_table.item(row, 0).text())
         currently_active = self.kn_table.item(row, 7).text() == "Yes"
-        database.set_local_knowledge_active(report_id, not currently_active)
+        try:
+            database.set_local_knowledge_active(report_id, not currently_active)
+        except Exception as exc:
+            log.exception("Could not toggle local knowledge")
+            self.show_error("Toggle failed", f"Could not update the report: {exc}")
+            return
         self.refresh_knowledge()
 
     def refresh_knowledge(self):
-        reports = database.get_all_local_knowledge()
+        try:
+            reports = database.get_all_local_knowledge()
+        except Exception as exc:
+            log.exception("Could not load local knowledge")
+            self.show_error("Load failed", f"Could not read local knowledge reports: {exc}")
+            return
         self.kn_table.setRowCount(len(reports))
         for row, report in enumerate(reports):
-            kind = KNOWLEDGE_KINDS.get(report["kind"], {}).get("label", report["kind"])
+            kind = config.KNOWLEDGE_KINDS.get(report["kind"], {}).get("label", report["kind"])
             has_place = report["lat"] is not None
             cells = [
                 (str(report["id"]), True),
@@ -648,11 +670,15 @@ class MainWindow(QMainWindow):
         layout.setSpacing(14)
 
         self.history_table = make_table(["When", "Route", "Chunks", "Distance (km)", "Energy (kJ)", "Time (min)", "Mass (kg)"])
+        self.history_table.selectionModel().selectionChanged.connect(self.on_history_selection_changed)
         layout.addWidget(self.history_table, 1)
 
         bottom = QHBoxLayout()
         hint = QLabel("Every analysis is logged chunk by chunk. This is the dataset for future prediction work.")
         hint.setObjectName("hint")
+        reload_btn = QPushButton("Reload selected run")
+        reload_btn.setObjectName("ghost")
+        reload_btn.clicked.connect(self.on_reload_history)
         refresh = QPushButton("Refresh")
         refresh.setObjectName("ghost")
         refresh.clicked.connect(self.refresh_history)
@@ -660,13 +686,33 @@ class MainWindow(QMainWindow):
         export.clicked.connect(self.on_export_logs)
         bottom.addWidget(hint)
         bottom.addStretch(1)
+        bottom.addWidget(reload_btn)
         bottom.addWidget(refresh)
         bottom.addWidget(export)
         layout.addLayout(bottom)
+
+        # Chunk details area — appears when a past run is reloaded
+        self.reloaded_label = QLabel("Select a run above and press Reload to see its chunks.")
+        self.reloaded_label.setObjectName("hint")
+        self.reloaded_label.setVisible(False)
+        layout.addWidget(self.reloaded_label)
+
+        self.reloaded_table = make_table(["#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
+                                          "Speed (km/h)", "Power (W)", "Time (s)"])
+        self.reloaded_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.reloaded_table.setVisible(False)
+        self.reloaded_table.setMinimumHeight(180)
+        layout.addWidget(self.reloaded_table, 1)
+
         return page
 
     def refresh_history(self):
-        runs = database.get_run_history()
+        try:
+            runs = database.get_run_history()
+        except Exception as exc:
+            log.exception("Could not load run history")
+            self.show_error("Load failed", f"Could not read analysis history: {exc}")
+            return
         self.history_table.setRowCount(len(runs))
         for row, run in enumerate(runs):
             cells = [
@@ -692,6 +738,64 @@ class MainWindow(QMainWindow):
             self.show_error("Export failed", str(exc))
             return
         self.on_status(f"Exported {count} rows to {path}")
+
+    def on_history_selection_changed(self):
+        """Clear the reloaded view when the user changes their selection."""
+        self.reloaded_label.setVisible(False)
+        self.reloaded_table.setVisible(False)
+
+    def on_reload_history(self):
+        """Reload the full chunk details of the selected past analysis run."""
+        rows = self.history_table.selectionModel().selectedRows()
+        if not rows:
+            self.on_status("Select a run in the history table first.")
+            return
+        row = rows[0].row()
+        run = self._get_run_at_row(row)
+        if run is None:
+            return
+        try:
+            chunks = database.get_segment_logs_for_run(run["route_id"], run["logged_at"])
+        except Exception as exc:
+            log.exception("Could not reload run")
+            self.show_error("Reload failed", f"Could not read the past run: {exc}")
+            return
+        self.show_reloaded_chunks(chunks)
+        self.on_status(f"Reloaded {len(chunks)} chunks from {run['logged_at'][:16].replace('T', ' ')}")
+
+    def _get_run_at_row(self, row: int):
+        """Return the run dict for a given table row, or None if the row is invalid."""
+        try:
+            route_id_text = self.history_table.item(row, 1).text()
+            logged_at_text = self.history_table.item(row, 0).text()
+        except (AttributeError, IndexError):
+            return None
+        # Re-fetch from DB to get the exact logged_at timestamp (table shows truncated)
+        runs = database.get_run_history()
+        for run in runs:
+            if run["logged_at"][:19].replace("T", " ") == logged_at_text:
+                return run
+        return None
+
+    def show_reloaded_chunks(self, chunks: list):
+        """Display reloaded chunk details in the History tab's lower table."""
+        self.reloaded_label.setText(f"Showing {len(chunks)} chunks from a past analysis.")
+        self.reloaded_label.setVisible(True)
+        self.reloaded_table.setVisible(True)
+        self.reloaded_table.setRowCount(len(chunks))
+        for row, chunk in enumerate(chunks):
+            cells = [
+                (str(chunk["chunk_index"] + 1), True),
+                (f"{chunk['length']:.0f}", True),
+                (f"{chunk['gradient']:+.1f}", True),
+                (pretty(chunk["surface"]), False),
+                (f"{chunk['wind_speed']:.1f}", True),
+                (f"{chunk['v_bike'] * 3.6:.1f}", True),
+                (f"{chunk['power']:.0f}", True),
+                (f"{chunk['time_s']:.0f}", True),
+            ]
+            for column, (text, numeric) in enumerate(cells):
+                self.reloaded_table.setItem(row, column, make_item(text, numeric))
 
     def on_tab_changed(self, index: int):
         if index == 1:

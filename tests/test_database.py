@@ -105,3 +105,21 @@ def test_export_logs_csv(temp_db, tmp_path):
     target = tmp_path / "logs.csv"
     assert database.export_logs_csv(target) == 4
     assert target.read_text().splitlines()[0].startswith("id,route_id,chunk_index")
+
+
+def test_get_segment_logs_for_run(temp_db):
+    route_id = database.insert_route("r", "s", "e")
+    rows = [make_log_row(route_id, i, power=100 + i * 10, time_s=10.0) for i in range(5)]
+    logged_at = database.insert_segment_logs(rows)
+    # Add a second run for the same route to ensure only the correct run is returned
+    rows2 = [make_log_row(route_id, i, power=200, time_s=5.0) for i in range(3)]
+    database.insert_segment_logs(rows2)
+
+    chunks = database.get_segment_logs_for_run(route_id, logged_at)
+    assert len(chunks) == 5
+    assert chunks[0]["chunk_index"] == 0
+    assert chunks[4]["chunk_index"] == 4
+    assert chunks[0]["power"] == 100.0
+    assert chunks[1]["power"] == 110.0
+    # Empty result for non-existent timestamp
+    assert database.get_segment_logs_for_run(route_id, "1970-01-01T00:00:00.000") == []

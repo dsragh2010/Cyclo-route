@@ -186,7 +186,9 @@ def test_short_tail_is_merged_into_previous_chunk():
 
 
 def test_fill_missing():
-    assert analysis.fill_missing([None, 5, None, 7]) == [5, 5, 5, 7]
+    filled, count = analysis.fill_missing([None, 5, None, 7])
+    assert filled == [5, 5, 5, 7]
+    assert count == 2
     with pytest.raises(api_handler.ApiError):
         analysis.fill_missing([None, None])
 

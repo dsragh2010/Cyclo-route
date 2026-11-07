@@ -2,24 +2,32 @@
 
 import logging
 import sys
+from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
 import database
 from gui import STYLE, MainWindow
 
+LOGS_DIR = Path(__file__).resolve().parent / "logs"
+
 
 def main() -> int:
     database.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[
             logging.StreamHandler(),
-            logging.FileHandler(database.DATA_DIR / "cycloroute.log", encoding="utf-8"),
+            logging.FileHandler(LOGS_DIR / "cycloroute.log", encoding="utf-8"),
         ],
     )
-    database.create_tables()
+    try:
+        database.create_tables()
+    except Exception as exc:
+        logging.error("Database creation failed: %s", exc)
+        sys.exit(f"Fatal: could not create database tables: {exc}")
 
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)

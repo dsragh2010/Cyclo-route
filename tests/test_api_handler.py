@@ -4,6 +4,7 @@ import pytest
 import requests
 
 import api_handler
+import config
 
 
 class FakeResponse:
@@ -53,7 +54,7 @@ def test_geocode_fuzzy_builds_name_and_reads_lon_lat_order(monkeypatch):
 
 def test_search_places_falls_back_to_exact_search(monkeypatch):
     def handler(url, params):
-        if url == api_handler.PHOTON_URL:
+        if url == config.PHOTON_URL:
             return FakeResponse(200, {"features": []})
         return FakeResponse(200, [{"display_name": "X", "lat": "1", "lon": "2"}])
 
@@ -63,7 +64,7 @@ def test_search_places_falls_back_to_exact_search(monkeypatch):
 
 def test_search_places_nothing_found(monkeypatch):
     def handler(url, params):
-        return FakeResponse(200, {"features": []} if url == api_handler.PHOTON_URL else [])
+        return FakeResponse(200, {"features": []} if url == config.PHOTON_URL else [])
 
     fake_get(monkeypatch, handler)
     with pytest.raises(api_handler.PlaceNotFoundError):
@@ -81,7 +82,7 @@ def test_route_falls_back_to_second_server(monkeypatch):
     good = {"code": "Ok", "routes": [{"geometry": {"coordinates": [[1, 2], [3, 4]]}}]}
 
     def handler(url, params):
-        return FakeResponse(500) if url.startswith(api_handler.ROUTING_SERVERS[0]) else FakeResponse(200, good)
+        return FakeResponse(500) if url.startswith(config.ROUTING_SERVERS[0]) else FakeResponse(200, good)
 
     fake_get(monkeypatch, handler)
     assert api_handler.get_route(2, 1, 4, 3) == [[1, 2], [3, 4]]
@@ -109,7 +110,7 @@ def test_elevations_are_batched_and_stay_in_order(monkeypatch):
 
 def test_elevations_fall_back_to_open_topo_data(monkeypatch):
     def handler(url, params):
-        if url == api_handler.OPEN_METEO_ELEVATION_URL:
+        if url == config.OPEN_METEO_ELEVATION_URL:
             return FakeResponse(429)
         return FakeResponse(200, {"results": [{"elevation": 10.0}, {"elevation": None}]})
 

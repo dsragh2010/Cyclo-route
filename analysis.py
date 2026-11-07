@@ -5,29 +5,14 @@ import logging
 import sqlite3
 
 import api_handler
+import config
 import database
 import physics
 from api_handler import ApiError
 
 log = logging.getLogger(__name__)
 
-CHUNK_LENGTH_M = 500      # target road distance per chunk
-THIN_STEP = 3             # keep every 3rd route point; elevation data is only ~90 m resolution anyway
-WIND_SAMPLE_M = 5000      # one wind lookup per 5 km of route
-MAX_GRADIENT = 20.0       # elevation noise can fake cliffs; clamp to +/- 20 %
-MIN_ROUTE_M = 50          # shorter than this means start and end are the same place
 CACHE_PATH = database.DATA_DIR / "route_cache.json"
-CACHE_LIMIT = 20          # remember at most this many routes
-
-# What a local-knowledge report does to the chunks it covers.
-# surface: the road behaves like this surface (only used if it is worse than the real one)
-# speed_factor: the rider slows to this fraction of their normal speed
-KNOWLEDGE_KINDS = {
-    "waterlogged":  {"label": "Waterlogged or flooded", "surface": "waterlogged", "speed_factor": 0.6},
-    "potholes":     {"label": "Potholes or broken road", "surface": "potholed", "speed_factor": 0.75},
-    "loose_gravel": {"label": "Loose gravel or sand", "surface": "gravel", "speed_factor": 0.8},
-    "roadworks":    {"label": "Roadworks", "surface": "gravel", "speed_factor": 0.5},
-}
 
 
 # --------------------------------------------------------------------------- geometry
@@ -40,7 +25,7 @@ def to_points(coords: list) -> list:
     return points
 
 
-def thin_points(points: list, step: int = THIN_STEP) -> list:
+def thin_points(points: list, step: int = config.THIN_STEP) -> list:
     """Keep every step-th point, and always the last one so the route still ends at the destination."""
     thinned = points[::step]
     if points and thinned[-1] != points[-1]:
@@ -53,7 +38,7 @@ def build_segment(p1: tuple, p2: tuple) -> dict:
     return {"start": p1, "end": p2, "length": physics.haversine_distance(*p1, *p2)}
 
 
-def build_chunks(segments: list, target_m: float = CHUNK_LENGTH_M) -> list:
+def build_chunks(segments: list, target_m: float = config.CHUNK_LENGTH_M) -> list:
     """Merge consecutive tiny segments into chunks of about target_m metres."""
     chunks = []
     current = None
@@ -99,18 +84,24 @@ def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def fill_missing(values: list) -> list:
-    """Replace None elevations with the previous known value (the first known one at the start)."""
+def fill_missing(values: list) -> tuple:
+    """Replace None elevations with the previous known value (the first known one at the start).
+
+    Returns (filled_values, count_filled) so the caller can warn the user.
+    """
     known = [v for v in values if v is not None]
     if not known:
         raise ApiError("No elevation data was returned for this route.")
     filled = []
     last = known[0]
+    count_filled = 0
     for value in values:
         if value is not None:
             last = value
+        else:
+            count_filled += 1
         filled.append(last)
-    return filled
+    return filled, count_filled
 
 
 def add_gradients(chunks: list, elevations: list) -> None:
@@ -118,20 +109,23 @@ def add_gradients(chunks: list, elevations: list) -> None:
     for i, chunk in enumerate(chunks):
         chunk["elev_start"] = elevations[i]
         chunk["elev_end"] = elevations[i + 1]
-        raw = (chunk["elev_end"] - chunk["elev_start"]) / chunk["length"] * 100
-        chunk["gradient"] = clamp(raw, -MAX_GRADIENT, MAX_GRADIENT)
+        if chunk["length"] > 0:
+            raw = (chunk["elev_end"] - chunk["elev_start"]) / chunk["length"] * 100
+        else:
+            raw = 0.0  # guard against zero-length chunks from duplicated consecutive points
+        chunk["gradient"] = clamp(raw, -config.MAX_GRADIENT, config.MAX_GRADIENT)
 
 
 def assign_wind_samples(chunks: list) -> list:
     """Give every chunk the index of the wind sample covering it; return the sample points.
 
-    One sample per WIND_SAMPLE_M of route keeps us to a single weather request.
+    One sample per config.WIND_SAMPLE_M of route keeps us to a single weather request.
     """
     sample_points = []
     cumulative = 0.0
     last_block = -1
     for chunk in chunks:
-        block = int(cumulative // WIND_SAMPLE_M)
+        block = int(cumulative // config.WIND_SAMPLE_M)
         if block != last_block:
             sample_points.append((chunk["lat"], chunk["lon"]))
             last_block = block
@@ -153,7 +147,7 @@ def apply_local_knowledge(chunk: dict, reports: list, base_surface: str) -> tupl
     speed_factor = 1.0
     notes = []
     for report in reports:
-        effect = KNOWLEDGE_KINDS.get(report["kind"])
+        effect = config.KNOWLEDGE_KINDS.get(report["kind"])
         if effect is None:
             continue
         distance = physics.haversine_distance(chunk["lat"], chunk["lon"], report["lat"], report["lon"])
@@ -193,7 +187,7 @@ def analyse_chunk(chunk: dict, mass: float, v_bike: float, wind_speed: float,
 
 def _cache_key(start: dict, end: dict) -> str:
     return (f"{start['lat']:.4f},{start['lon']:.4f}>{end['lat']:.4f},{end['lon']:.4f}"
-            f"|{CHUNK_LENGTH_M}|{THIN_STEP}")  # settings are part of the key: changing them invalidates old entries
+            f"|{config.CHUNK_LENGTH_M}|{config.THIN_STEP}")  # settings are part of the key: changing them invalidates old entries
 
 
 def _load_cache() -> dict:
@@ -206,7 +200,7 @@ def _load_cache() -> dict:
 
 
 def _save_cache(cache: dict) -> None:
-    while len(cache) > CACHE_LIMIT:
+    while len(cache) > config.CACHE_LIMIT:
         cache.pop(next(iter(cache)))  # dicts remember insertion order, so this drops the oldest
     try:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -245,25 +239,33 @@ def _load_route_data(start: dict, end: dict, report, use_cache: bool) -> list:
     cache = _load_cache()
     cached = cache.get(key) if use_cache else None
     if cached:
-        points = [tuple(p) for p in cached["points"]]
-        chunks = chunks_from_points(points)
-        if chunks and len(cached["elevations"]) == len(chunks) + 1:
-            report("Using saved route data...")
-            add_gradients(chunks, cached["elevations"])
-            return chunks
+        try:
+            points = [tuple(p) for p in cached.get("points", [])]
+            elevations = cached.get("elevations", [])
+        except (TypeError, KeyError):
+            cached = None  # corrupted cache entry, fall through to re-fetch
+        if cached and points:
+            chunks = chunks_from_points(points)
+            if chunks and len(elevations) == len(chunks) + 1:
+                report("Using saved route data...")
+                add_gradients(chunks, elevations)
+                return chunks
 
     report("Finding a cycling route...")
     coords = api_handler.get_route(start["lat"], start["lon"], end["lat"], end["lon"])
     points = thin_points(to_points(coords))
     chunks = chunks_from_points(points)
-    if not chunks or sum(c["length"] for c in chunks) < MIN_ROUTE_M:
+    if not chunks or sum(c["length"] for c in chunks) < config.MIN_ROUTE_M:
         raise ValueError("Start and destination are too close together to analyse.")
 
     report(f"Reading elevation at {len(chunks) + 1} points...")
-    elevations = fill_missing(api_handler.get_elevations(boundary_points(chunks)))
+    raw_elevations = api_handler.get_elevations(boundary_points(chunks))
+    elevations, filled_count = fill_missing(raw_elevations)
     cache[key] = {"points": points, "elevations": elevations}
     _save_cache(cache)
     add_gradients(chunks, elevations)
+    if filled_count:
+        return chunks, f"{filled_count} elevation point(s) were missing and estimated from neighbours."
     return chunks
 
 
@@ -283,9 +285,14 @@ def analyse_route(start, end, mass: float, v_bike: float, surface: str = "asphal
     start = resolve_place(start, bias)
     end = resolve_place(end, bias)
 
-    chunks = _load_route_data(start, end, report, use_cache)
+    result = _load_route_data(start, end, report, use_cache)
+    if isinstance(result, tuple):
+        chunks, elev_warning = result
+        warnings = [elev_warning]
+    else:
+        chunks = result
+        warnings = []
     sample_points = assign_wind_samples(chunks)
-    warnings = []
 
     report("Fetching wind...")
     try:
