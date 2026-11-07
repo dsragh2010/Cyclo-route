@@ -1,13 +1,15 @@
 # Development Notes
 
-## Bugs found and fixed
+## Bugs found while developing
+
+These were discovered and fixed during the initial 10-day build.
 
 | # | Bug | Fix |
 |---|---|---|
 | 1 | Wind direction is meteorological "blowing FROM" but the physics needs "blowing TOWARDS". A wrong test result (26.68 N instead of 5.51 N) exposed this. | Flip wind direction 180° inside `aerodynamic_drag()` before computing the relative velocity. |
 | 2 | First version sent every route point for elevation and every chunk for wind — ~340 API calls for a 40 km route, triggering HTTP 429. | Elevation only at chunk boundaries, wind once per 5 km, route caching, batched requests. Total drops to ~90 calls. |
 | 3 | `database.create_tables()` and DB reads in `gui.py` had no try/except — a locked or corrupt DB would surface as a traceback. | All DB calls now guarded with try/except and friendly dialogs. |
-| 4 | Cache read assumed `cached["elevations"]` and `cached["points"]` always exist — a crashed run or hand-edited file raised KeyError. | Cache read now uses `.get()` with safe defaults; corrupted entries fall through to re-fetch. |
+| 4 | Cache read assumed `cached["elevations"]` and `cached["points"]` always exist — a crashed run or hand-edited file raised KeyError. | Cache read in `_load_route_data()` now uses `.get()` with safe defaults; corrupted entries fall through to re-fetch. |
 | 5 | `add_gradients()` divided by `chunk["length"]` — a zero-length chunk from duplicated consecutive points would crash. | Added guard: zero-length chunks get gradient 0. |
 | 6 | Missing elevation points were silently forward-filled with no warning to the user. | `fill_missing()` now returns a count of filled points; the user sees a warning. |
 | 7 | Start == end was not checked before analysis — failed later with "too close together" after network calls. | `on_analyse()` now checks coordinates match and rejects early. |
@@ -16,6 +18,21 @@
 | 10 | `print()` statements and no logging module. | Replaced with `logging` module writing to `logs/cycloroute.log` (gitignored). |
 | 11 | `database.insert_segment()` parameter named `bearing` shadowed `physics.bearing()` function name. | Renamed to `bearing_deg`. |
 | 12 | Generated data (`data/cycloroute.db`, `data/route_cache.json`, `__pycache__/`, `.idea/`) committed to git. | Created `.gitignore` and untracked all generated files. |
+
+## Issues found in the final AI-assisted code review
+
+These were discovered during the final polishing pass and are either already fixed or remain as known limitations.
+
+| # | Issue | Status |
+|---|---|---|
+| 1 | `_load_route_data()` sometimes returned just `chunks` and sometimes `(chunks, warning)` — the caller had to use `isinstance` to tell. | Fixed: now always returns `(chunks, warnings)` where warnings is a list. |
+| 2 | Cache entries did not store the number of filled elevation points, so a cached route never re-emitted the "elevation points were missing" warning. | Fixed: cache now stores `"filled"` key; on hit the same warning is re-emitted. |
+| 3 | `_get_json()` in `api_handler.py` used `assert` to prove `response` was not `None` after the retry loop. | Fixed: type annotation changed from `Response \| None` to `Response`; the loop always assigns before the code after it can run. |
+| 4 | `gui.make_table()` accepted `list` but was called with a `tuple` (the `RESULT_HEADERS` constant), causing a mypy error. | Fixed: signature now accepts `Sequence[str]`. |
+| 5 | `QComboBox.lineEdit()` can return `None` per the Qt stubs, but `gui.py` called methods on it without checking. | Fixed: explicit `assert line_edit is not None` after `setEditable(True)`, which guarantees a non-None value. |
+| 6 | `_get_run_at_row()` in `gui.py` re-queried the database to find the exact `logged_at` timestamp for a history row, instead of storing it on the cell. | Fixed: `refresh_history()` now stores `(route_id, logged_at)` on the first cell with `Qt.UserRole`; `_get_run_at_row()` deleted. |
+| 7 | No test verified that every surface in `SURFACE_OPTIONS` and `KNOWLEDGE_KINDS` has an entry in `SURFACE_CRR`. | Fixed: added `test_surface_options_all_in_crr`. |
+| 8 | `[project.scripts]` in `pyproject.toml` defined an entry point `cycloroute` but there was no `[build-system]` to install it. | Fixed: section removed; the README already uses `uv run main.py`. |
 
 ## Design decisions
 
