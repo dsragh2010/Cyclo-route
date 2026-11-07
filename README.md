@@ -337,7 +337,7 @@ predictive model trained on `segment_logs` · shared local reports · packaging 
 | 🐍 **PyCharm** (JetBrains) | Main editor for the Python code: debugging, running tests, interpreter management. |
 | 🗄️ **DataGrip** (JetBrains) | Inspecting and querying the SQLite database `data/cycloroute.db` with SQL. |
 | 🌿 **Git** | Version control. The database and the cache are excluded through `.gitignore`. |
-| 🔤 **Python 3.13+** | Programming language. Managed by `uv`; the project requires 3.13 or newer. |
+| 🔤 **Python 3.13+** | Programming language. Managed by `uv`; the project requires 3.13 or newer. Pinned to 3.15 via `.python-version`. |
 
 ### 5.2 AI assistance
 
@@ -629,9 +629,9 @@ find a place, choose the problem type and radius, add a note and press *Save rep
 
 **Software engineering**
 
-24. Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules.
+23. Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules.
     *Communications of the ACM, 15*(12), 1053–1058.
-25. Fielding, R. T. (2000). *Architectural styles and the design of network-based software architectures*
+24. Fielding, R. T. (2000). *Architectural styles and the design of network-based software architectures*
     (Doctoral dissertation, University of California, Irvine). (REST and web APIs)
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
