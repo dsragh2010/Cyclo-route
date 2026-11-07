@@ -386,6 +386,7 @@ author at every step.
 
 | Package | Version | Purpose |
 |---|---|---|
+| `pytest` | 9.2.0 | Test runner: fixtures, `monkeypatch`, temporary folders |
 | `ruff` | 0.17.4 | Fast linter and formatter |
 | `mypy` | 2.4.1 | Static type checker |
 | `pytest-cov` | 7.1.0 | Test coverage reporting for pytest |
