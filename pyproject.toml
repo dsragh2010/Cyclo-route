@@ -15,6 +15,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
+    "pylint>=4.1.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
@@ -22,14 +24,67 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812",  # trailing-comma rule that fights the formatter
+    "CPY",     # copyright headers are not wanted here
+    "D203",    # conflicts with D211
+    "D213",    # conflicts with D212
+    "DTZ005",  # naive local timestamps are intended for a single-user desktop app
+    "EM101",   # error messages are written for the user, so they stay inline
+    "EM102",
+    "ISC001",  # fights the formatter
+    "TRY003",  # same reason as EM101
+]
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-positional-args = 8
+
+[tool.ruff.lint.pep8-naming]
+ignore-names = ["paintEvent", "closeEvent"]  # Qt method names we must override
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "ANN", "ARG", "D", "FBT", "INP001", "PLR2004", "S105", "S106", "SLF001"]
+"conftest.py" = ["ANN", "D"]
+"database.py" = ["S608"]  # SQL uses constant column lists only, never user input
 
 [tool.mypy]
 python_version = "3.13"
+strict = true
 warn_unused_configs = true
+files = ["main.py", "gui.py", "analysis.py", "api_handler.py", "database.py", "physics.py", "config.py", "models.py", "conftest.py", "tests"]
 
 [[tool.mypy.overrides]]
-module = "pandas"
-ignore_missing_imports = true
+module = ["conftest", "test_analysis", "test_api_handler", "test_database", "test_gui", "test_physics"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+
+[tool.pylint.main]
+extension-pkg-allow-list = ["PySide6"]
+
+[tool.pylint.basic]
+no-docstring-rgx = "^(_|test_)"
+
+[tool.pylint.messages_control]
+# Test fixtures commonly shadow fixture names, have minimal classes, and skip docstrings
+disable = ["W0611", "W0613", "W0621", "W0718", "C0115", "C0116", "R0903", "R0911", "R0914", "R0915"]
+
+[tool.pylint.format]
+max-line-length = 120
+
+[tool.pylint.typecheck]
+generated-members = ["connect", "emit"]  # Qt signals, invisible to pylint
+
+[tool.pylint.design]
+max-args = 8
+max-positional-arguments = 8
+max-locals = 20

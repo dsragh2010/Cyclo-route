@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 
 def main() -> int:
+    """Entry point: create the database, apply styles, and show the window."""
     database.DATA_DIR.mkdir(parents=True, exist_ok=True)
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -28,8 +29,8 @@ def main() -> int:
     )
     try:
         database.create_tables()
-    except Exception as exc:  # noqa: BLE001 — broad catch: DB failure before any window exists
-        log.error("Database creation failed: %s", exc)
+    except (database.DatabaseError, OSError) as exc:
+        log.exception("Database creation failed")
         sys.exit(f"Fatal: could not create database tables: {exc}")
 
     app = QApplication(sys.argv)

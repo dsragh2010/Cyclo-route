@@ -538,6 +538,7 @@ Cycloroute/
 ├── api_handler.py  all network calls (place search, routing, elevation, wind) and the ApiError family
 ├── database.py     all SQLite reads and writes, schema creation and upgrade, CSV export
 ├── config.py       named constants (API URLs, timeouts, batch sizes, chunk size, GUI defaults)
+├── models.py       shared type aliases and TypedDicts (Point, Wind, Chunk, Place, LogRow, Totals, AnalysisResult)
 ├── conftest.py     shared pytest fixture: a temporary database and route cache for every test
 ├── tests/          67 offline tests: physics, database, analysis, api_handler, gui
 ├── docs/           ARCHITECTURE.md and DEVELOPMENT_NOTES.md
@@ -611,7 +612,7 @@ find a place, choose the problem type and radius, add a note and press *Save rep
 **Software, libraries and tools**
 
 14. Python Software Foundation. *Python 3 documentation* (`sqlite3`, `math`, `json`, `pathlib`,
-    `contextlib`, `logging`). https://docs.python.org/3/ ; Krekel, H., et al. *pytest documentation*.
+    `contextlib`, `logging`, `typing`, `typing_extensions`). https://docs.python.org/3/ ; Krekel, H., et al. *pytest documentation*.
     https://docs.pytest.org
 15. Owens, M., & Allen, G. (2010). *The Definitive Guide to SQLite* (2nd ed.). Apress. Also: SQLite
     documentation, https://www.sqlite.org/docs.html
@@ -623,16 +624,19 @@ find a place, choose the problem type and radius, add a note and press *Save rep
 19. McKinney, W. (2010). Data structures for statistical computing in Python. *Proceedings of the 9th
     Python in Science Conference*, 56–61. https://doi.org/10.25080/Majora-92bf1922-00a
 20. Astral. *uv documentation*. https://docs.astral.sh/uv/
-21. JetBrains. *PyCharm, DataGrip and Toolbox App documentation*. https://www.jetbrains.com/help/
-22. Oracle Corporation. *Oracle Linux 10 documentation*. https://docs.oracle.com/en/operating-systems/oracle-linux/10/ ;
+21. Astral. *ruff documentation*. https://docs.astral.sh/ruff/
+22. PyCQA. *mypy documentation*. https://mypy.readthedocs.io
+23. PyCQA. *pylint documentation*. https://pylint.pycqa.org
+24. JetBrains. *PyCharm, DataGrip and Toolbox App documentation*. https://www.jetbrains.com/help/
+25. Oracle Corporation. *Oracle Linux 10 documentation*. https://docs.oracle.com/en/operating-systems/oracle-linux/10/ ;
     *Oracle Linux yum server* (package and repository browser). https://yum.oracle.com
 
 **Software engineering**
 
-23. Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules.
+26. Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules.
     *Communications of the ACM, 15*(12), 1053–1058.
-24. Fielding, R. T. (2000). *Architectural styles and the design of network-based software architectures*
-    (Doctoral dissertation, University of California, Irvine). (REST and web APIs)
+27. Fielding, R. T. (2000). *Architectural styles and the design of network-based software architectures*
+    (Doctoral dissertation, University of California, Irvine). (REST and web APIs)"}]
 
 <p align="right"><a href="#top">⬆ back to top</a></p>
 

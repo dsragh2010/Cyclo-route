@@ -26,8 +26,16 @@ DEFAULT_CRR = 0.004  # used for any surface name we do not know
 
 # The ten surfaces a user can pick in the GUI.
 SURFACE_OPTIONS = [
-    "asphalt", "concrete", "paving_stones", "cobblestone", "compacted",
-    "gravel", "dirt", "sand", "grass", "mud",
+    "asphalt",
+    "concrete",
+    "paving_stones",
+    "cobblestone",
+    "compacted",
+    "gravel",
+    "dirt",
+    "sand",
+    "grass",
+    "mud",
 ]
 
 

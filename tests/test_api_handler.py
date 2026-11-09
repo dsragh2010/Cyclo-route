@@ -1,5 +1,7 @@
 """The network is faked: requests.get is replaced, so these tests need no internet."""
 
+import time
+
 import pytest
 import requests
 
@@ -20,7 +22,7 @@ class FakeResponse:
 
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
-    monkeypatch.setattr(api_handler.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
 
 
 def fake_get(monkeypatch, handler):
@@ -31,7 +33,7 @@ def fake_get(monkeypatch, handler):
         calls.append((url, params))
         return handler(url, params)
 
-    monkeypatch.setattr(api_handler.requests, "get", get)
+    monkeypatch.setattr(requests, "get", get)
     return calls
 
 
@@ -39,14 +41,19 @@ def test_geocode_location_parses_results(monkeypatch):
     payload = [{"display_name": "Salem, Tamil Nadu, India", "lat": "11.65", "lon": "78.16"}]
     fake_get(monkeypatch, lambda url, params: FakeResponse(200, payload))
     assert api_handler.geocode_location("Salem") == [
-        {"display_name": "Salem, Tamil Nadu, India", "lat": 11.65, "lon": 78.16}]
+        {"display_name": "Salem, Tamil Nadu, India", "lat": 11.65, "lon": 78.16}
+    ]
 
 
 def test_geocode_fuzzy_builds_name_and_reads_lon_lat_order(monkeypatch):
-    payload = {"features": [{
-        "geometry": {"coordinates": [78.16, 11.65]},
-        "properties": {"name": "Salem", "state": "Tamil Nadu", "country": "India"},
-    }]}
+    payload = {
+        "features": [
+            {
+                "geometry": {"coordinates": [78.16, 11.65]},
+                "properties": {"name": "Salem", "state": "Tamil Nadu", "country": "India"},
+            }
+        ]
+    }
     fake_get(monkeypatch, lambda url, params: FakeResponse(200, payload))
     place = api_handler.geocode_fuzzy("Salm")[0]
     assert place == {"display_name": "Salem, Tamil Nadu, India", "lat": 11.65, "lon": 78.16}

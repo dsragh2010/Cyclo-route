@@ -1,4 +1,7 @@
+"""Tests for the analysis module with faked network calls."""
+
 import sqlite3
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -6,6 +9,9 @@ import analysis
 import api_handler
 import database
 import physics
+
+if TYPE_CHECKING:
+    from models import Place
 
 STEP_DEG = 0.0008993  # about 100 m of longitude at the equator
 START = {"display_name": "Start Town, Somewhere", "lat": 0.0, "lon": 0.0}
@@ -44,11 +50,9 @@ def fake_api(temp_db, monkeypatch):
     return state
 
 
-def run(fake_api, **kwargs):
+def run(fake_api, mass=85, v_bike=6, surface="asphalt", use_cache=True):
     end = end_for(fake_api["route"])
-    options = {"mass": 85, "v_bike": 6, "surface": "asphalt"}
-    options.update(kwargs)
-    return analysis.analyse_route(START, end, **options)
+    return analysis.analyse_route(cast("Place", START), cast("Place", end), mass, v_bike, surface, use_cache=use_cache)
 
 
 def test_totals_are_consistent(fake_api):
@@ -65,11 +69,11 @@ def test_totals_are_consistent(fake_api):
 
 def test_calm_wind_drag_matches_physics(fake_api):
     chunk = run(fake_api)["chunks"][0]
-    assert chunk["force_aero"] == pytest.approx(0.5 * 1.225 * 0.9 * 0.4 * 6 ** 2)
+    assert chunk["force_aero"] == pytest.approx(0.5 * 1.225 * 0.9 * 0.4 * 6**2)
 
 
 def test_headwind_costs_more_than_tailwind(fake_api):
-    fake_api["wind"] = (5.0, 90.0)   # blows FROM the east while we ride east: headwind
+    fake_api["wind"] = (5.0, 90.0)  # blows FROM the east while we ride east: headwind
     head = run(fake_api, use_cache=False)["totals"]["energy_j"]
     fake_api["wind"] = (5.0, 270.0)  # blows FROM the west: tailwind
     tail = run(fake_api, use_cache=False)["totals"]["energy_j"]
@@ -99,8 +103,8 @@ def test_local_knowledge_slows_and_marks_chunks(fake_api):
     assert all(c["v_bike"] == pytest.approx(6 * 0.6) for c in affected)
     assert result["totals"]["time_s"] > baseline["totals"]["time_s"]
 
-    report_id = database.get_all_local_knowledge()[0]["id"]
-    database.set_local_knowledge_active(report_id, False)  # marked resolved: no longer applies
+    report_id = int(database.get_all_local_knowledge()[0]["id"])  # type: ignore[call-overload]
+    database.set_local_knowledge_active(report_id, is_active=False)  # marked resolved: no longer applies
     assert not any(c["notes"] for c in run(fake_api)["chunks"])
 
 
@@ -108,7 +112,9 @@ def test_local_knowledge_never_improves_a_bad_surface():
     chunk = {"lat": 0.0, "lon": 0.0, "length": 500}
     report = {"kind": "waterlogged", "lat": 0.0, "lon": 0.0, "radius_m": 50}
     surface, speed_factor, notes = analysis.apply_local_knowledge(chunk, [report], "mud")
-    assert surface == "mud" and speed_factor < 1 and notes
+    assert surface == "mud"
+    assert speed_factor < 1
+    assert notes
 
 
 def test_far_away_report_is_ignored():
@@ -133,6 +139,7 @@ def test_corrupt_cache_file_is_ignored(fake_api):
 def test_wind_failure_falls_back_to_calm(fake_api, monkeypatch):
     def broken(points):
         raise api_handler.RateLimitError("slow down")
+
     monkeypatch.setattr(api_handler, "get_wind_for_points", broken)
     result = run(fake_api)
     assert any("Wind data unavailable" in w for w in result["warnings"])
@@ -142,21 +149,23 @@ def test_wind_failure_falls_back_to_calm(fake_api, monkeypatch):
 def test_database_failure_does_not_lose_results(fake_api, monkeypatch):
     def broken(rows):
         raise sqlite3.OperationalError("disk full")
+
     monkeypatch.setattr(database, "insert_segment_logs", broken)
     result = run(fake_api)
-    assert result["chunks"] and any("could not be saved" in w for w in result["warnings"])
+    assert result["chunks"]
+    assert any("could not be saved" in w for w in result["warnings"])
 
 
 def test_same_start_and_end_is_rejected(fake_api):
     fake_api["route"] = [[0.0, 0.0], [0.0001, 0.0]]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="too close"):
         run(fake_api)
 
 
 def test_bad_inputs(fake_api):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Mass and speed must be greater than zero"):
         run(fake_api, mass=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Please enter a start and a destination"):
         analysis.analyse_route("", "x", 85, 6)
 
 
@@ -169,13 +178,15 @@ def test_typed_text_is_resolved_by_search(fake_api, monkeypatch):
 
     monkeypatch.setattr(api_handler, "search_places", search)
     result = analysis.analyse_route("a", "b", 85, 6)
-    assert seen == ["a", "b"] and result["chunks"]
+    assert seen == ["a", "b"]
+    assert result["chunks"]
 
 
 def test_thin_points_keeps_the_last_point():
     points = [(float(i), 0.0) for i in range(10)]
     thinned = analysis.thin_points(points, 3)
-    assert thinned[0] == points[0] and thinned[-1] == points[-1]
+    assert thinned[0] == points[0]
+    assert thinned[-1] == points[-1]
 
 
 def test_short_tail_is_merged_into_previous_chunk():
@@ -197,7 +208,8 @@ def test_wind_samples_one_per_five_km():
     chunks = [{"lat": 0.0, "lon": float(i), "length": 500.0} for i in range(24)]  # 12 km
     samples = analysis.assign_wind_samples(chunks)
     assert len(samples) == 3
-    assert chunks[0]["wind_index"] == 0 and chunks[-1]["wind_index"] == 2
+    assert chunks[0]["wind_index"] == 0
+    assert chunks[-1]["wind_index"] == 2
 
 
 def test_cache_preserves_elevation_warning(fake_api, monkeypatch):
@@ -214,15 +226,15 @@ def test_cache_preserves_elevation_warning(fake_api, monkeypatch):
             if i % 2 == 0:
                 values.append(0.01 * physics.haversine_distance(*first, *p))
             else:
-                values.append(None)
+                values.append(None)  # type: ignore[arg-type]
         return values
 
     monkeypatch.setattr(api_handler, "get_elevations", get_elevations)
 
     end = end_for(fake_api["route"])
-    result1 = analysis.analyse_route(START, end, mass=85, v_bike=6, surface="asphalt")
+    result1 = analysis.analyse_route(cast("Place", START), cast("Place", end), 85, 6, "asphalt")
     assert any("elevation point" in w for w in result1["warnings"])
     # Second run uses the cache: elevation API is not called again
-    result2 = analysis.analyse_route(START, end, mass=85, v_bike=6, surface="asphalt")
+    result2 = analysis.analyse_route(cast("Place", START), cast("Place", end), 85, 6, "asphalt")
     assert elevations_called == 1  # cache hit, no new elevation call
     assert any("elevation point" in w for w in result2["warnings"])  # same warning re-emitted

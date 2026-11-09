@@ -5,14 +5,17 @@
 | Module | Job | Depends on |
 |---|---|---|
 | `main.py` | Start-up: logging, database tables, show the window | `database`, `gui` |
-| `gui.py` | PySide6 MainWindow: three tabs, elevation profile, background `QThread` | `config`, `database`, `analysis`, `api_handler`, `physics` |
-| `analysis.py` | Build ~500 m chunks, apply local knowledge, run the physics pipeline | `config`, `database`, `api_handler`, `physics` |
+| `gui.py` | PySide6 MainWindow: three tabs, elevation profile, background `QThread` | `config`, `database`, `analysis`, `api_handler`, `physics`, `models` |
+| `analysis.py` | Build ~500 m chunks, apply local knowledge, run the physics pipeline | `config`, `database`, `api_handler`, `physics`, `models` |
 | `physics.py` | Pure force and geometry maths; no I/O | (none) |
-| `api_handler.py` | All network calls: place search, routing, elevation, wind | `config` |
-| `database.py` | All SQLite reads and writes, schema creation and migration | (none) |
+| `api_handler.py` | All network calls: place search, routing, elevation, wind | `config`, `models` |
+| `database.py` | All SQLite reads and writes, schema creation and migration | `models` |
 | `config.py` | Named constants: API URLs, timeouts, chunk size, GUI defaults | (none) |
+| `models.py` | Shared type aliases and TypedDicts (Point, Wind, Chunk, Place, LogRow, Totals, AnalysisResult) | (none) |
 
-**Dependency direction:** `gui`, `main` and `analysis` depend on the other modules, never the reverse.
+**Dependency direction:** `gui`, `main` and `analysis` depend on the other modules, never the reverse. `models.py` imports nothing from the project.
+
+**Error handling:** `database.DatabaseError` is an alias for `sqlite3.Error` so that only `database.py` imports `sqlite3` directly. Callers use `database.DatabaseError` for their except clauses.
 
 ## Data flow
 

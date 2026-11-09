@@ -37,6 +37,14 @@ These were discovered during the final polishing pass and are either already fix
 | 15 | `_get_run_at_row()` in `gui.py` re-queried the database to find the exact `logged_at` timestamp for a history row, instead of storing it on the cell. | Fixed: `refresh_history()` now stores `(route_id, logged_at)` on the first cell with `Qt.UserRole`; `_get_run_at_row()` deleted. |
 | 16 | No test verified that every surface in `SURFACE_OPTIONS` and `KNOWLEDGE_KINDS` has an entry in `SURFACE_CRR`. | Fixed: added `test_surface_options_all_in_crr`. |
 | 17 | `[project.scripts]` in `pyproject.toml` defined an entry point `cycloroute` but there was no `[build-system]` to install it. | Fixed: section removed; the README already uses `uv run main.py`. |
+| 18 | `_load_route_data()` cache read could crash on malformed entries (list, string, wrong elevations type, wrong length). | Fixed: `_chunks_from_cache()` validates every field and returns None for any unusable entry, falling through to the network path. |
+| 19 | `gui.py` read `QTableWidgetItem.text()` without checking for None — two places in `on_toggle_knowledge`. | Fixed: `_table_text()` helper returns "" for missing items. |
+| 20 | `gui.py` used `KNOWLEDGE_KINDS.get(kind, {}).get("label", kind)` which could silently return the wrong type. | Fixed: explicit two-step lookup with `effect = KNOWLEDGE_KINDS.get(kind)` then `label = effect["label"] if effect else kind`. |
+| 21 | `analysis.py` and `gui.py` imported `sqlite3` directly instead of using `database.DatabaseError`. | Fixed: only `database.py` imports `sqlite3`; callers use `database.DatabaseError`. |
+| 22 | `main.py` used `log.error()` for database creation failures, losing the traceback. | Fixed: uses `log.exception()` to preserve the stack trace. |
+| 23 | `config.DATA_DIR_NAME` and `config.LOGS_DIR_NAME` were unused constants. | Fixed: deleted. |
+| 24 | `analysis.clear_cache()` was an unused function. | Fixed: deleted. |
+| 25 | `database.py` imported `pandas` inside `export_logs_csv()` (0.24 s import time). | Fixed: moved to top of module. |
 
 ## Design decisions
 

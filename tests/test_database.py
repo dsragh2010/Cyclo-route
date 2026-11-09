@@ -1,18 +1,34 @@
+"""Tests for the database module."""
+
 import sqlite3
+
+import pytest
 
 import database
 
 
 def make_log_row(route_id, index=0, power=100.0, time_s=10.0):
+    """Create a segment log row dict for testing."""
     return {
-        "route_id": route_id, "chunk_index": index, "length": 500.0, "gradient": 1.0,
-        "surface": "asphalt", "wind_speed": 2.0, "wind_direction": 90.0, "rider_mass": 85.0,
-        "v_bike": 5.0, "force_gravity": 1.0, "force_rolling": 2.0, "force_aero": 3.0,
-        "power": power, "time_s": time_s,
+        "route_id": route_id,
+        "chunk_index": index,
+        "length": 500.0,
+        "gradient": 1.0,
+        "surface": "asphalt",
+        "wind_speed": 2.0,
+        "wind_direction": 90.0,
+        "rider_mass": 85.0,
+        "v_bike": 5.0,
+        "force_gravity": 1.0,
+        "force_rolling": 2.0,
+        "force_aero": 3.0,
+        "power": power,
+        "time_s": time_s,
     }
 
 
-def test_create_tables_is_safe_to_repeat(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_create_tables_is_safe_to_repeat():
     database.create_tables()
     database.create_tables()
     with database.get_connection() as conn:
@@ -20,7 +36,8 @@ def test_create_tables_is_safe_to_repeat(temp_db):
     assert {"routes", "segments", "conditions", "local_knowledge", "segment_logs"} <= names
 
 
-def test_get_or_create_route_does_not_duplicate(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_get_or_create_route_does_not_duplicate():
     first = database.get_or_create_route("A to B", "A town", "B town")
     second = database.get_or_create_route("A to B", "A town", "B town")
     other = database.get_or_create_route("A to C", "A town", "C town")
@@ -29,16 +46,19 @@ def test_get_or_create_route_does_not_duplicate(temp_db):
     assert len(database.get_all_routes()) == 2
 
 
-def test_segments_and_conditions(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_segments_and_conditions():
     route_id = database.insert_route("r", "s", "e")
     segment_id = database.insert_segment(route_id, 500, 2.5, 90, "asphalt", 11.0, 78.0)
     database.insert_condition(segment_id, 4.0, 270)
     segments = database.get_segments_for_route(route_id)
-    assert len(segments) == 1 and segments[0]["gradient"] == 2.5
+    assert len(segments) == 1
+    assert segments[0]["gradient"] == 2.5
     assert database.get_conditions_for_segment(segment_id)[0]["wind_speed"] == 4.0
 
 
-def test_segment_logs_and_history(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_segment_logs_and_history():
     route_id = database.insert_route("r", "s", "e")
     rows = [make_log_row(route_id, i) for i in range(3)]
     run = database.insert_segment_logs(rows)
@@ -51,13 +71,14 @@ def test_segment_logs_and_history(temp_db):
     assert history[0]["route_name"] == "r"
 
 
-def test_insert_segment_logs_is_all_or_nothing(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_insert_segment_logs_is_all_or_nothing():
     route_id = database.insert_route("r", "s", "e")
     rows = [make_log_row(route_id, 0), make_log_row(route_id, 1)]
     del rows[1]["power"]  # second row is incomplete -> the whole batch must fail
     try:
         database.insert_segment_logs(rows)
-    except Exception:  # noqa: BLE001, S110 — expected: missing key causes a DB error
+    except Exception:  # noqa: BLE001, S110  # pylint: disable=broad-exception-caught
         pass
     else:
         # If no exception was raised, the batch should still be empty (rolled back)
@@ -66,17 +87,19 @@ def test_insert_segment_logs_is_all_or_nothing(temp_db):
     assert database.get_run_history() == []
 
 
-def test_empty_log_batch_does_nothing(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_empty_log_batch_does_nothing():
     assert database.insert_segment_logs([]) is None
 
 
-def test_local_knowledge_active_flag(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_local_knowledge_active_flag():
     report_id = database.insert_local_knowledge("flooded", "waterlogged", 11.0, 78.0, 200)
     assert len(database.get_active_local_knowledge()) == 1
-    database.set_local_knowledge_active(report_id, False)
+    database.set_local_knowledge_active(report_id, is_active=False)
     assert database.get_active_local_knowledge() == []
     assert len(database.get_all_local_knowledge()) == 1  # kept, not deleted
-    database.set_local_knowledge_active(report_id, True)
+    database.set_local_knowledge_active(report_id, is_active=True)
     assert len(database.get_active_local_knowledge()) == 1
 
 
@@ -97,13 +120,16 @@ def test_old_local_knowledge_table_is_upgraded(tmp_path, monkeypatch):
     database.create_tables()
 
     rows = database.get_all_local_knowledge()
-    assert len(rows) == 1 and rows[0]["note"] == "old flood report" and rows[0]["is_active"] == 0
+    assert len(rows) == 1
+    assert rows[0]["note"] == "old flood report"
+    assert rows[0]["is_active"] == 0
     assert database.get_active_local_knowledge() == []
     database.insert_local_knowledge("new report", "potholes", 1.0, 2.0, 100)  # new columns work
     assert len(database.get_active_local_knowledge()) == 1
 
 
-def test_export_logs_csv(temp_db, tmp_path):
+@pytest.mark.usefixtures("temp_db")
+def test_export_logs_csv(tmp_path):
     route_id = database.insert_route("r", "s", "e")
     database.insert_segment_logs([make_log_row(route_id, i) for i in range(4)])
     target = tmp_path / "logs.csv"
@@ -111,7 +137,8 @@ def test_export_logs_csv(temp_db, tmp_path):
     assert target.read_text().splitlines()[0].startswith("id,route_id,chunk_index")
 
 
-def test_get_segment_logs_for_run(temp_db):
+@pytest.mark.usefixtures("temp_db")
+def test_get_segment_logs_for_run():
     route_id = database.insert_route("r", "s", "e")
     rows = [make_log_row(route_id, i, power=100 + i * 10, time_s=10.0) for i in range(5)]
     logged_at = database.insert_segment_logs(rows)
@@ -119,6 +146,7 @@ def test_get_segment_logs_for_run(temp_db):
     rows2 = [make_log_row(route_id, i, power=200, time_s=5.0) for i in range(3)]
     database.insert_segment_logs(rows2)
 
+    assert logged_at is not None
     chunks = database.get_segment_logs_for_run(route_id, logged_at)
     assert len(chunks) == 5
     assert chunks[0]["chunk_index"] == 0

@@ -6,10 +6,13 @@ safe to show to the user. The GUI never has to guess what a failure means.
 
 import logging
 import time
+from collections.abc import Iterator
+from typing import Any, cast
 
 import requests
 
 import config
+from models import Place, Wind
 
 log = logging.getLogger(__name__)
 
@@ -17,24 +20,25 @@ HEADERS = {"User-Agent": config.USER_AGENT}  # public servers ask for an identif
 
 
 class ApiError(Exception):
-    """Something went wrong talking to a server. str(error) is a message for the user."""
+    """Something went wrong talking to a server."""
 
 
 class NoInternetError(ApiError):
-    pass
+    """The client has no internet connection or the server is unreachable."""
 
 
 class RateLimitError(ApiError):
-    pass
+    """The server is rate-limiting requests."""
 
 
 class PlaceNotFoundError(ApiError):
-    pass
+    """No place matched the search query."""
 
 
 # --------------------------------------------------------------------------- low-level helpers
 
-def _get_json(url: str, params: dict | None = None):
+
+def _get_json(url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """GET a URL and return the parsed JSON. Retries briefly on 'busy' answers (429/5xx)."""
     response: requests.Response
     for attempt in range(3):
@@ -47,67 +51,75 @@ def _get_json(url: str, params: dict | None = None):
         except requests.exceptions.RequestException as exc:
             raise ApiError(f"Network problem: {exc}") from exc
 
-        if response.status_code == 200:
+        if response.status_code == 200:  # noqa: PLR2004
             try:
-                return response.json()
+                return response.json()  # type: ignore[no-any-return]
             except ValueError as exc:
                 raise ApiError("The server sent an answer that could not be read.") from exc
-        if response.status_code in (429, 502, 503, 504) and attempt < 2:
+        if response.status_code in (429, 502, 503, 504) and attempt < 2:  # noqa: PLR2004
             time.sleep(config.RETRY_DELAY_S * (attempt + 1))
             continue
         break
 
     # Loop finished without returning: response holds the last (non-200) answer.
-    if response.status_code == 429:
+    if response.status_code == 429:  # noqa: PLR2004
         raise RateLimitError("The free data service is rate-limiting requests. Wait a minute and try again.")
     raise ApiError(f"The server answered with an error (HTTP {response.status_code}).")
 
 
 # --------------------------------------------------------------------------- places
 
-def geocode_location(name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
-    """Exact place search (Nominatim). Returns [{'display_name', 'lat', 'lon'}, ...]."""
+
+def geocode_location(
+    name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple[float, float] | None = None
+) -> list[Place]:
+    """Search for a place by name using Nominatim."""
     params = {"q": name, "format": "json", "limit": limit}
     if bias:
         lat, lon = bias  # soft preference for results near this point (not a hard filter)
         params["viewbox"] = f"{lon - 1},{lat + 1},{lon + 1},{lat - 1}"
         params["bounded"] = 0
     data = _get_json(config.NOMINATIM_URL, params)
-    places = []
-    for item in data:
-        places.append({
-            "display_name": item["display_name"],
-            "lat": float(item["lat"]),
-            "lon": float(item["lon"]),
-        })
-    return places
+    items: list[Any] = data if isinstance(data, list) else []
+    return [
+        {
+            "display_name": str(item.get("display_name", "")),
+            "lat": float(item.get("lat", 0)),
+            "lon": float(item.get("lon", 0)),
+        }
+        for item in items
+    ]
 
 
-def geocode_fuzzy(name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
-    """Typo-tolerant place search (Photon). Same return shape as geocode_location."""
+def geocode_fuzzy(name: str, limit: int = config.GEOCODE_LIMIT, bias: tuple[float, float] | None = None) -> list[Place]:
+    """Search for a place by name using Photon, tolerating typos."""
     params = {"q": name, "limit": limit}
     if bias:
         params["lat"], params["lon"] = bias
     data = _get_json(config.PHOTON_URL, params)
-    places = []
+    places: list[Place] = []
     for feature in data.get("features", []):
-        lon, lat = feature["geometry"]["coordinates"]  # GeoJSON order is lon, lat
+        coords = feature.get("geometry", {}).get("coordinates", [])
+        lon = float(coords[0]) if len(coords) > 0 else 0.0
+        lat = float(coords[1]) if len(coords) > 1 else 0.0
         props = feature.get("properties", {})
-        parts = []
+        parts: list[str] = []
         for key in ("name", "street", "district", "city", "county", "state", "country"):
             value = props.get(key)
-            if value and value not in parts:
-                parts.append(value)
-        places.append({
-            "display_name": ", ".join(parts) or f"{lat:.4f}, {lon:.4f}",
-            "lat": float(lat),
-            "lon": float(lon),
-        })
+            if value and str(value) not in parts:
+                parts.append(str(value))
+        places.append(
+            {
+                "display_name": ", ".join(parts) or f"{lat:.4f}, {lon:.4f}",
+                "lat": lat,
+                "lon": lon,
+            }
+        )
     return places
 
 
-def search_places(text: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | None = None) -> list[dict]:
-    """Find candidates for what the user typed: fuzzy search first, exact search as a backup."""
+def search_places(text: str, limit: int = config.GEOCODE_LIMIT, bias: tuple[float, float] | None = None) -> list[Place]:
+    """Search for places, trying fuzzy first then exact as a backup."""
     places = []
     try:
         places = geocode_fuzzy(text, limit, bias)
@@ -124,8 +136,9 @@ def search_places(text: str, limit: int = config.GEOCODE_LIMIT, bias: tuple | No
 
 # --------------------------------------------------------------------------- routing
 
-def get_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float) -> list:
-    """Cycling route as a list of [lon, lat] points. Tries each routing server in turn."""
+
+def get_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float) -> list[list[float]]:
+    """Fetch a cycling route as a list of [lon, lat] points."""
     coords = f"{start_lon},{start_lat};{end_lon},{end_lat}"  # routing servers want lon,lat
     last_error = ApiError("No cycling route found between these two places.")
     for base_url in config.ROUTING_SERVERS:
@@ -138,18 +151,17 @@ def get_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float
             last_error = exc
             continue
         if data.get("code") == "Ok" and data.get("routes"):
-            return data["routes"][0]["geometry"]["coordinates"]
+            coords_list = data["routes"][0]["geometry"]["coordinates"]
+            return cast("list[list[float]]", coords_list)
         last_error = ApiError("No cycling route found between these two places.")
     raise last_error
 
 
 # --------------------------------------------------------------------------- elevation
 
-def get_elevations(points: list) -> list:
-    """Elevation in metres for each (lat, lon) point, in the same order as the input.
 
-    A value can be None if the service has no data for that point.
-    """
+def get_elevations(points: list[tuple[float, float]]) -> list[float | None]:
+    """Fetch elevation in metres for each point, returning None for missing data."""
     try:
         return _elevations_open_meteo(points)
     except NoInternetError:
@@ -159,12 +171,12 @@ def get_elevations(points: list) -> list:
     return _elevations_open_topo_data(points)
 
 
-def _batches(items: list, size: int):
+def _batches[T](items: list[T], size: int) -> Iterator[list[T]]:
     for start in range(0, len(items), size):
-        yield items[start:start + size]
+        yield items[start : start + size]
 
 
-def _elevations_open_meteo(points: list) -> list:
+def _elevations_open_meteo(points: list[tuple[float, float]]) -> list[float | None]:
     result = []
     for number, batch in enumerate(_batches(points, config.ELEVATION_BATCH)):
         if number:
@@ -181,8 +193,8 @@ def _elevations_open_meteo(points: list) -> list:
     return result
 
 
-def _elevations_open_topo_data(points: list) -> list:
-    result = []
+def _elevations_open_topo_data(points: list[tuple[float, float]]) -> list[float | None]:
+    result: list[float | None] = []
     for number, batch in enumerate(_batches(points, config.ELEVATION_BATCH)):
         if number:
             time.sleep(config.ELEVATION_OTD_SLEEP_S)  # this service allows one request per second
@@ -191,16 +203,16 @@ def _elevations_open_topo_data(points: list) -> list:
         results = data.get("results") if isinstance(data, dict) else None
         if not results or len(results) != len(batch):
             raise ApiError("The backup elevation service returned an unexpected answer.")
-        for item in results:
-            result.append(item.get("elevation"))
+        result.extend(item.get("elevation") for item in results)
     return result
 
 
 # --------------------------------------------------------------------------- wind
 
-def get_wind_for_points(points: list) -> list:
-    """Current wind for each (lat, lon) point as (speed m/s, direction degrees it blows FROM)."""
-    result = []
+
+def get_wind_for_points(points: list[tuple[float, float]]) -> list[Wind]:
+    """Fetch current wind speed and direction for each point."""
+    result: list[Wind] = []
     for batch in _batches(points, config.WIND_BATCH):
         params = {
             "latitude": ",".join(f"{lat:.4f}" for lat, _ in batch),
@@ -210,7 +222,7 @@ def get_wind_for_points(points: list) -> list:
         }
         data = _get_json(config.OPEN_METEO_FORECAST_URL, params)
         if isinstance(data, dict):  # one location comes back as an object, several as a list
-            data = [data]
+            data = [data]  # type: ignore[assignment]
         if not isinstance(data, list) or len(data) != len(batch):
             raise ApiError("The weather service returned an unexpected answer.")
         for item in data:
@@ -223,6 +235,6 @@ def get_wind_for_points(points: list) -> list:
     return result
 
 
-def get_wind_data(lat: float, lon: float) -> tuple:
-    """Current wind at one point: (speed m/s, direction it blows FROM)."""
+def get_wind_data(lat: float, lon: float) -> Wind:
+    """Fetch current wind speed and direction at one point."""
     return get_wind_for_points([(lat, lon)])[0]

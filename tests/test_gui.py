@@ -3,35 +3,37 @@ the analysis replaced by a fake, so no network is used."""
 
 import os
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 import pytest
-
-pytest.importorskip("PySide6")
-
 from PySide6.QtWidgets import QApplication
 
+import database
 import gui
+from api_handler import ApiError
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
 
 
-@pytest.fixture(scope="session")
-def app():
+@pytest.fixture(scope="session", name="app")
+def _app():
     application = QApplication.instance() or QApplication([])
-    application.setStyleSheet(gui.STYLE)
+    if isinstance(application, QApplication):
+        application.setStyleSheet(gui.STYLE)
     return application
 
 
-@pytest.fixture
-def window(app, temp_db, monkeypatch):
-    monkeypatch.setattr(gui.MainWindow, "show_error", lambda self, title, message: self.errors.append(message))
+@pytest.fixture(name="window")
+def _window(app, temp_db, monkeypatch):
+    errors: list[str] = []
+    monkeypatch.setattr(gui.MainWindow, "show_error", lambda self, title, message: errors.append(message))
     win = gui.MainWindow()
-    win.errors = []
+    win.errors = errors  # type: ignore[attr-defined]
     return win
 
 
 def settle(app, win):
     """Wait for background threads, then let Qt deliver their queued signals to the window."""
-    for thread in list(win._threads):
+    for thread in list(win._threads):  # pylint: disable=protected-access
         thread.wait(5000)
     app.processEvents()
 
@@ -41,14 +43,28 @@ PLACE_B = {"display_name": "Beta, Somewhere", "lat": 10.1, "lon": 78.1}
 
 
 def fake_result():
+    """Return a fake analysis result for testing."""
     chunk = {
-        "length": 500.0, "gradient": 1.5, "surface": "waterlogged", "wind_speed": 3.0, "v_bike": 3.3,
-        "power": 120.0, "time_s": 150.0, "notes": ["Waterlogged or flooded"], "lat": 10.05, "lon": 78.05,
+        "length": 500.0,
+        "gradient": 1.5,
+        "surface": "waterlogged",
+        "wind_speed": 3.0,
+        "v_bike": 3.3,
+        "power": 120.0,
+        "time_s": 150.0,
+        "notes": ["Waterlogged or flooded"],
+        "lat": 10.05,
+        "lon": 78.05,
     }
     return {
-        "start": PLACE_A, "end": PLACE_B, "route_id": 1, "run_at": None, "chunks": [chunk, dict(chunk)],
+        "start": PLACE_A,
+        "end": PLACE_B,
+        "route_id": 1,
+        "run_at": None,
+        "chunks": [chunk, dict(chunk)],
         "totals": {"distance_m": 1000.0, "energy_j": 54000.0, "time_s": 300.0, "avg_power_w": 180.0, "climb_m": 12.0},
-        "profile": [(0.0, 5.0), (500.0, 10.0), (1000.0, 17.0)], "warnings": ["Wind data unavailable - assumed calm."],
+        "profile": [(0.0, 5.0), (500.0, 10.0), (1000.0, 17.0)],
+        "warnings": ["Wind data unavailable - assumed calm."],
     }
 
 
@@ -65,13 +81,13 @@ def test_analyse_fills_tiles_table_and_warning(app, window, monkeypatch):
     assert window.table.rowCount() == 2
     assert window.table.item(0, 8).text() == "Waterlogged or flooded"
     assert not window.warning_label.isHidden()
-    assert window._bias == (10.0, 78.0)
+    assert window._bias == (10.0, 78.0)  # pylint: disable=protected-access
     assert window.profile.grab().width() > 0  # painting the profile does not crash
 
 
 def test_failed_analysis_shows_message_and_reenables_button(app, window, monkeypatch):
     def broken(*args, **kwargs):
-        raise gui.ApiError("No internet connection, or the server cannot be reached.")
+        raise ApiError("No internet connection, or the server cannot be reached.")
 
     monkeypatch.setattr(gui, "analyse_route", broken)
     window.start_input.set_place(PLACE_A)
@@ -94,9 +110,11 @@ def test_unexpected_error_is_reported_not_crashing(app, window, monkeypatch):
     assert "Unexpected error" in window.errors[0]
 
 
-def test_empty_inputs_are_rejected(app, window):
+@pytest.mark.usefixtures("app")
+def test_empty_inputs_are_rejected(window):
     window.on_analyse()
-    assert window.errors and window.analyse_button.isEnabled()
+    assert window.errors
+    assert window.analyse_button.isEnabled()
 
 
 def test_place_search_fills_dropdown(app, window, monkeypatch):
@@ -131,35 +149,78 @@ def test_local_knowledge_flow(app, window, monkeypatch):
     assert window.kn_table.item(0, 7).text() == "No"
 
 
-def test_save_report_needs_a_chosen_place(app, window):
+def test_save_report_needs_a_chosen_place(window):
     window.kn_place.combo.setEditText("typed but never searched")
     window.on_save_knowledge()
     assert window.kn_table.rowCount() == 0
 
 
-def test_history_tab_lists_runs(app, window):
-    import database
+def test_history_tab_lists_runs(window):
     route_id = database.insert_route("A to B", "A", "B")
-    database.insert_segment_logs([{
-        "route_id": route_id, "chunk_index": 0, "length": 500.0, "gradient": 1.0, "surface": "asphalt",
-        "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
-        "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0}])
+    database.insert_segment_logs(
+        [
+            {
+                "route_id": route_id,
+                "chunk_index": 0,
+                "length": 500.0,
+                "gradient": 1.0,
+                "surface": "asphalt",
+                "wind_speed": 1.0,
+                "wind_direction": 0.0,
+                "rider_mass": 85.0,
+                "v_bike": 5.0,
+                "force_gravity": 1.0,
+                "force_rolling": 1.0,
+                "force_aero": 1.0,
+                "power": 50.0,
+                "time_s": 100.0,
+            }
+        ]
+    )
     window.refresh_history()
     assert window.history_table.rowCount() == 1
     assert window.history_table.item(0, 1).text() == "A to B"
 
 
-def test_history_reload_shows_chunks(app, window):
-    import database
+def test_history_reload_shows_chunks(window):
     route_id = database.insert_route("X to Y", "X", "Y")
-    logged_at = database.insert_segment_logs([
-        {"route_id": route_id, "chunk_index": 0, "length": 500.0, "gradient": 2.0, "surface": "asphalt",
-         "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
-         "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0},
-        {"route_id": route_id, "chunk_index": 1, "length": 480.0, "gradient": -1.0, "surface": "gravel",
-         "wind_speed": 2.0, "wind_direction": 180.0, "rider_mass": 85.0, "v_bike": 4.5, "force_gravity": 1.0,
-         "force_rolling": 1.0, "force_aero": 1.0, "power": 60.0, "time_s": 106.0},
-    ])
+    logged_at = database.insert_segment_logs(
+        [
+            {
+                "route_id": route_id,
+                "chunk_index": 0,
+                "length": 500.0,
+                "gradient": 2.0,
+                "surface": "asphalt",
+                "wind_speed": 1.0,
+                "wind_direction": 0.0,
+                "rider_mass": 85.0,
+                "v_bike": 5.0,
+                "force_gravity": 1.0,
+                "force_rolling": 1.0,
+                "force_aero": 1.0,
+                "power": 50.0,
+                "time_s": 100.0,
+            },
+            {
+                "route_id": route_id,
+                "chunk_index": 1,
+                "length": 480.0,
+                "gradient": -1.0,
+                "surface": "gravel",
+                "wind_speed": 2.0,
+                "wind_direction": 180.0,
+                "rider_mass": 85.0,
+                "v_bike": 4.5,
+                "force_gravity": 1.0,
+                "force_rolling": 1.0,
+                "force_aero": 1.0,
+                "power": 60.0,
+                "time_s": 106.0,
+            },
+        ]
+    )
+    assert logged_at is not None
     chunks = database.get_segment_logs_for_run(route_id, logged_at)
     window.show_reloaded_chunks(chunks)
     assert window.reloaded_table.rowCount() == 2
@@ -177,30 +238,72 @@ def test_helpers():
     assert gui.pretty("paving_stones") == "Paving stones"
 
 
-def test_history_reload_with_two_routes(app, window, monkeypatch):
+def test_history_reload_with_two_routes(window, monkeypatch):
     """Two runs of different routes: reloading each row shows the correct chunks."""
-    import database
-
     # Fix the timestamp so both runs share the same logged_at
     monkeypatch.setattr(database, "now_text", lambda: "2025-01-01T00:00:00.000")
 
     # Route "A to B" with 1 chunk (surface: asphalt)
     route_id_1 = database.insert_route("A to B", "A", "B")
-    database.insert_segment_logs([{
-        "route_id": route_id_1, "chunk_index": 0, "length": 500.0, "gradient": 1.0, "surface": "asphalt",
-        "wind_speed": 1.0, "wind_direction": 0.0, "rider_mass": 85.0, "v_bike": 5.0, "force_gravity": 1.0,
-        "force_rolling": 1.0, "force_aero": 1.0, "power": 50.0, "time_s": 100.0}])
+    database.insert_segment_logs(
+        [
+            {
+                "route_id": route_id_1,
+                "chunk_index": 0,
+                "length": 500.0,
+                "gradient": 1.0,
+                "surface": "asphalt",
+                "wind_speed": 1.0,
+                "wind_direction": 0.0,
+                "rider_mass": 85.0,
+                "v_bike": 5.0,
+                "force_gravity": 1.0,
+                "force_rolling": 1.0,
+                "force_aero": 1.0,
+                "power": 50.0,
+                "time_s": 100.0,
+            }
+        ]
+    )
 
     # Route "C to D" with 2 chunks (surfaces: gravel and sand)
     route_id_2 = database.insert_route("C to D", "C", "D")
-    database.insert_segment_logs([
-        {"route_id": route_id_2, "chunk_index": 0, "length": 400.0, "gradient": 2.0, "surface": "gravel",
-         "wind_speed": 2.0, "wind_direction": 90.0, "rider_mass": 90.0, "v_bike": 4.0, "force_gravity": 2.0,
-         "force_rolling": 2.0, "force_aero": 2.0, "power": 80.0, "time_s": 100.0},
-        {"route_id": route_id_2, "chunk_index": 1, "length": 600.0, "gradient": -1.0, "surface": "sand",
-         "wind_speed": 0.0, "wind_direction": 0.0, "rider_mass": 90.0, "v_bike": 4.0, "force_gravity": -1.0,
-         "force_rolling": 3.0, "force_aero": 1.0, "power": 90.0, "time_s": 150.0},
-    ])
+    database.insert_segment_logs(
+        [
+            {
+                "route_id": route_id_2,
+                "chunk_index": 0,
+                "length": 400.0,
+                "gradient": 2.0,
+                "surface": "gravel",
+                "wind_speed": 2.0,
+                "wind_direction": 90.0,
+                "rider_mass": 90.0,
+                "v_bike": 4.0,
+                "force_gravity": 2.0,
+                "force_rolling": 2.0,
+                "force_aero": 2.0,
+                "power": 80.0,
+                "time_s": 100.0,
+            },
+            {
+                "route_id": route_id_2,
+                "chunk_index": 1,
+                "length": 600.0,
+                "gradient": -1.0,
+                "surface": "sand",
+                "wind_speed": 0.0,
+                "wind_direction": 0.0,
+                "rider_mass": 90.0,
+                "v_bike": 4.0,
+                "force_gravity": -1.0,
+                "force_rolling": 3.0,
+                "force_aero": 1.0,
+                "power": 90.0,
+                "time_s": 150.0,
+            },
+        ]
+    )
 
     window.refresh_history()
     assert window.history_table.rowCount() == 2

@@ -1,12 +1,15 @@
+"""Tests for the physics module formulas and constants."""
+
 import math
 
 import pytest
 
+import config
 import physics
 
 
 def test_gravity_uphill_downhill_flat():
-    expected = 85 * 9.81 * 0.05 / math.sqrt(1 + 0.05 ** 2)  # sin(atan(x)) = x / sqrt(1 + x^2)
+    expected = 85 * 9.81 * 0.05 / math.sqrt(1 + 0.05**2)  # sin(atan(x)) = x / sqrt(1 + x^2)
     assert physics.gravitational_resistance(85, 5) == pytest.approx(expected)
     assert physics.gravitational_resistance(85, -5) == pytest.approx(-expected)
     assert physics.gravitational_resistance(85, 0) == 0
@@ -64,8 +67,6 @@ def test_bearing_cardinal_directions():
 
 def test_surface_options_all_in_crr():
     """Every surface the user can pick must have a Crr value."""
-    import config
-
     for surface in physics.SURFACE_OPTIONS:
         assert surface in physics.SURFACE_CRR, f"Surface '{surface}' missing from SURFACE_CRR"
 

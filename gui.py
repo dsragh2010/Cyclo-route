@@ -1,10 +1,11 @@
 """The PySide6 window. It only collects input and shows results; the work is done in other modules."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import cast
 
 from PySide6.QtCore import QPointF, Qt, QThread, Signal
-from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QBrush, QCloseEvent, QColor, QLinearGradient, QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -31,6 +32,7 @@ import config
 import database
 from analysis import analyse_route
 from api_handler import ApiError, search_places
+from models import AnalysisResult, Place, ProgressCallback
 from physics import SURFACE_OPTIONS
 
 log = logging.getLogger(__name__)
@@ -109,12 +111,14 @@ def pretty(key: str) -> str:
 
 
 def format_duration(seconds: float) -> str:
+    """Format seconds into a human-readable duration string."""
     minutes = round(seconds / 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
 
 
-def make_item(text: str, numeric: bool = False) -> QTableWidgetItem:
+def make_item(text: str, *, numeric: bool = False) -> QTableWidgetItem:
+    """Create a table item with optional right-alignment."""
     item = QTableWidgetItem(text)
     if numeric:
         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -122,6 +126,7 @@ def make_item(text: str, numeric: bool = False) -> QTableWidgetItem:
 
 
 def make_table(headers: Sequence[str]) -> QTableWidget:
+    """Create a read-only table with the given column headers."""
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -135,6 +140,7 @@ def make_table(headers: Sequence[str]) -> QTableWidget:
 
 # --------------------------------------------------------------------------- background work
 
+
 class TaskThread(QThread):
     """Runs one function off the GUI thread so the window never freezes during network calls.
 
@@ -146,16 +152,19 @@ class TaskThread(QThread):
     result = Signal(object)
     error = Signal(str)
 
-    def __init__(self, job):
+    def __init__(self, job: Callable[[ProgressCallback], object]) -> None:
+        """Initialize with a callable that accepts a progress callback."""
         super().__init__()
         self._job = job
 
-    def run(self):
+    def run(self) -> None:
+        """Execute the job and emit the result or error signal."""
         try:
             outcome = self._job(self.progress.emit)
         except (ApiError, ValueError) as exc:  # expected problems: the message is meant for the user
             self.error.emit(str(exc))
         except Exception as exc:  # a real bug: log the traceback, show a short message
+            # pylint: disable=broad-exception-caught
             log.exception("Unexpected error in background task")
             self.error.emit(f"Unexpected error: {exc}")
         else:
@@ -164,9 +173,17 @@ class TaskThread(QThread):
 
 # --------------------------------------------------------------------------- small widgets
 
+
 class StatTile(QFrame):
-    def __init__(self, title: str):
+    """A small card showing one labelled statistic."""
+
+    def __init__(self, title: str) -> None:
+        """Initialize with a title label."""
         super().__init__()
+        self.value: QLabel
+        self._init_ui(title)
+
+    def _init_ui(self, title: str) -> None:
         self.setObjectName("card")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
@@ -178,30 +195,37 @@ class StatTile(QFrame):
         layout.addWidget(caption)
         layout.addWidget(self.value)
 
-    def set_value(self, text: str):
+    def set_value(self, text: str) -> None:
+        """Set the displayed value text."""
         self.value.setText(text)
 
 
 class ProfileWidget(QWidget):
     """Elevation profile drawn by hand with QPainter: elevation (up) against distance (right)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialize the profile widget with empty data."""
         super().__init__()
-        self._points = []
+        self._points: list[tuple[float, float]] = []
         self.setMinimumHeight(120)
 
-    def set_profile(self, points: list):
+    def set_profile(self, points: list[tuple[float, float]]) -> None:
+        """Set the elevation profile data and trigger a repaint."""
         self._points = points
         self.update()  # ask Qt to call paintEvent again
 
-    def paintEvent(self, event):
+    def paintEvent(self, event: QPaintEvent) -> None:  # pylint: disable=invalid-name
+        """Draw the elevation profile."""
         painter = QPainter(self)
+        painter.setClipRect(event.rect())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         area = self.rect().adjusted(14, 14, -14, -22)
 
-        if len(self._points) < 2:
+        if len(self._points) < 2:  # noqa: PLR2004
             painter.setPen(QColor("#8fa3bf"))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "The elevation profile appears here after an analysis")
+            painter.drawText(
+                self.rect(), Qt.AlignmentFlag.AlignCenter, "The elevation profile appears here after an analysis"
+            )
             return
 
         x_max = max(p[0] for p in self._points) or 1.0
@@ -209,7 +233,7 @@ class ProfileWidget(QWidget):
         y_max = max(p[1] for p in self._points)
         span = max(y_max - y_min, 10.0)  # keep a flat route from looking like a mountain
 
-        def to_pixel(distance, elevation):
+        def to_pixel(distance: float, elevation: float) -> QPointF:
             x = area.left() + distance / x_max * area.width()
             y = area.bottom() - (elevation - y_min) / span * area.height()
             return QPointF(x, y)
@@ -232,10 +256,12 @@ class ProfileWidget(QWidget):
 
         painter.setPen(QColor("#8fa3bf"))
         label_row = self.rect().adjusted(14, 0, -14, -4)
-        painter.drawText(label_row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
-                         f"low {y_min:.0f} m")
-        painter.drawText(label_row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
-                         f"high {y_max:.0f} m  |  {x_max / 1000:.1f} km")
+        painter.drawText(label_row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, f"low {y_min:.0f} m")
+        painter.drawText(
+            label_row,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+            f"high {y_max:.0f} m  |  {x_max / 1000:.1f} km",
+        )
 
 
 class PlaceSelector(QWidget):
@@ -245,15 +271,26 @@ class PlaceSelector(QWidget):
     name ('Salem' exists many times) never ends in a dead end.
     """
 
-    def __init__(self, placeholder: str, run_task, get_bias, set_status):
+    def __init__(
+        self,
+        placeholder: str,
+        run_task: Callable[..., None],
+        get_bias: Callable[[], tuple[float, float] | None],
+        set_status: Callable[[str], None],
+    ) -> None:
+        """Initialize with a placeholder and callbacks for searching."""
         super().__init__()
-        self._run_task = run_task      # MainWindow.run_task
-        self._get_bias = get_bias      # MainWindow.get_bias
-        self._set_status = set_status  # MainWindow.on_status
+        self._run_task = run_task
+        self._get_bias = get_bias
+        self._set_status = set_status
         self._busy = False
+        self.combo: QComboBox
+        self.button: QPushButton
+        self._init_ui(placeholder)
 
+    def _init_ui(self, placeholder: str) -> None:
         self.combo = QComboBox()
-        self.combo.setEditable(True)  # makes lineEdit() return a real QLineEdit, not None
+        self.combo.setEditable(True)
         self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         line_edit = self.combo.lineEdit()
         if line_edit is None:
@@ -263,14 +300,13 @@ class PlaceSelector(QWidget):
         self.button = QPushButton("Find")
         self.button.setObjectName("ghost")
         self.button.clicked.connect(self.search)
-
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.combo, 1)
         layout.addWidget(self.button)
 
-    def value(self):
-        """A place dict if the text still matches a picked match; otherwise the typed text."""
+    def value(self) -> str | dict[str, object]:
+        """Return the selected place dict or the typed text."""
         text = self.combo.currentText().strip()
         index = self.combo.currentIndex()
         if index >= 0 and self.combo.itemText(index) == text:
@@ -279,36 +315,41 @@ class PlaceSelector(QWidget):
                 return data
         return text
 
-    def set_place(self, place: dict):
+    def set_place(self, place: dict[str, object]) -> None:
+        """Set the combo box to a specific place."""
         self.combo.clear()
-        self.combo.addItem(place["display_name"], place)
+        self.combo.addItem(str(place["display_name"]), place)
         self.combo.setCurrentIndex(0)
 
-    def clear(self):
+    def clear(self) -> None:
+        """Clear the combo box contents."""
         self.combo.clear()
 
-    def search(self):
+    def search(self) -> None:
+        """Search for places matching the current text."""
         text = self.combo.currentText().strip()
-        if len(text) < 2 or self._busy:
+        if len(text) < 2 or self._busy:  # noqa: PLR2004
             return
         self._busy = True
         self.button.setEnabled(False)
         self._set_status(f"Searching for '{text}'...")
         bias = self._get_bias()
-        self._run_task(lambda progress: search_places(text, bias=bias), self._fill, self._failed)
+        self._run_task(lambda _progress: search_places(text, bias=bias), self._fill, self._failed)
 
-    def _fill(self, places: list):
+    def _fill(self, places: list[dict[str, object]]) -> None:
+        """Populate the combo box with search results."""
         self._busy = False
         self.button.setEnabled(True)
         self.combo.clear()
         for place in places:
-            self.combo.addItem(place["display_name"], place)
+            self.combo.addItem(str(place["display_name"]), place)
         self.combo.setCurrentIndex(0)
         self._set_status(f"{len(places)} match(es) found. Pick the right one from the list.")
         if len(places) > 1:
             self.combo.showPopup()
 
-    def _failed(self, message: str):
+    def _failed(self, message: str) -> None:
+        """Handle a search failure."""
         self._busy = False
         self.button.setEnabled(True)
         self._set_status(message)
@@ -316,17 +357,56 @@ class PlaceSelector(QWidget):
 
 # --------------------------------------------------------------------------- main window
 
-class MainWindow(QMainWindow):
-    RESULT_HEADERS: tuple[str, ...] = ("#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
-                                        "Speed (km/h)", "Power (W)", "Time (s)", "Local knowledge")
 
-    def __init__(self):
+class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
+    """The main application window with tabs for analysis, knowledge, and history."""
+
+    RESULT_HEADERS: tuple[str, ...] = (
+        "#",
+        "Length (m)",
+        "Gradient (%)",
+        "Surface",
+        "Wind (m/s)",
+        "Speed (km/h)",
+        "Power (W)",
+        "Time (s)",
+        "Local knowledge",
+    )
+
+    def __init__(self) -> None:
+        """Build the main window with its tabs and widgets."""
         super().__init__()
         self.setWindowTitle("CycloRoute")
         self.resize(1120, 860)
-        self._threads = []        # keeps running threads alive until they finish
-        self._bias = None         # (lat, lon) of the last analysed start: search results near it rank higher
-        self._last_result = None
+        self._threads: list[TaskThread] = []
+        self._bias: tuple[float, float] | None = None
+        self._last_result: AnalysisResult | None = None
+
+        self.tabs: QTabWidget
+        self.start_input: PlaceSelector
+        self.end_input: PlaceSelector
+        self.surface_box: QComboBox
+        self.mass_spin: QDoubleSpinBox
+        self.speed_spin: QDoubleSpinBox
+        self.cache_box: QCheckBox
+        self.analyse_button: QPushButton
+        self.tile_distance: StatTile
+        self.tile_energy: StatTile
+        self.tile_time: StatTile
+        self.tile_power: StatTile
+        self.tile_climb: StatTile
+        self.warning_label: QLabel
+        self.profile: ProfileWidget
+        self.table: QTableWidget
+        self.report_button: QPushButton
+        self.kn_place: PlaceSelector
+        self.kn_kind: QComboBox
+        self.kn_radius: QDoubleSpinBox
+        self.kn_note: QLineEdit
+        self.kn_table: QTableWidget
+        self.history_table: QTableWidget
+        self.reloaded_label: QLabel
+        self.reloaded_table: QTableWidget
 
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
@@ -353,17 +433,25 @@ class MainWindow(QMainWindow):
         label.setObjectName("heading")
         return label
 
-    def on_status(self, message: str):
+    def on_status(self, message: str) -> None:
+        """Show a message in the status bar."""
         self.statusBar().showMessage(message)
 
-    def get_bias(self):
+    def get_bias(self) -> tuple[float, float] | None:
+        """Return the last analysed start point for search bias."""
         return self._bias
 
-    def show_error(self, title: str, message: str):
+    def show_error(self, title: str, message: str) -> None:
+        """Show an error dialog."""
         QMessageBox.warning(self, title, message)
 
-    def run_task(self, job, on_result, on_error):
-        """Start job(progress) in a background thread. The callbacks run back in the GUI thread."""
+    def run_task(
+        self,
+        job: Callable[[ProgressCallback], object],
+        on_result: Callable[[object], None],
+        on_error: Callable[[str], None],
+    ) -> None:
+        """Start a job in a background thread with result and error callbacks."""
         self._threads = [t for t in self._threads if t.isRunning()]
         thread = TaskThread(job)
         thread.progress.connect(self.on_status)
@@ -372,7 +460,8 @@ class MainWindow(QMainWindow):
         self._threads.append(thread)
         thread.start()
 
-    def closeEvent(self, event):
+    def closeEvent(self, event: QCloseEvent) -> None:  # pylint: disable=invalid-name
+        """Prevent closing while a background task is running."""
         if any(t.isRunning() for t in self._threads):
             self.statusBar().showMessage("A task is still running. Please wait a moment, then close the window.")
             event.ignore()
@@ -381,7 +470,7 @@ class MainWindow(QMainWindow):
 
     # ----- analyse tab
 
-    def _build_analyse_tab(self) -> QWidget:
+    def _build_analyse_tab(self) -> QWidget:  # noqa: PLR0915
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setSpacing(14)
@@ -392,8 +481,12 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(10)
 
-        self.start_input = PlaceSelector("Start: type a place, press Enter", self.run_task, self.get_bias, self.on_status)
-        self.end_input = PlaceSelector("Destination: type a place, press Enter", self.run_task, self.get_bias, self.on_status)
+        self.start_input = PlaceSelector(
+            "Start: type a place, press Enter", self.run_task, self.get_bias, self.on_status
+        )
+        self.end_input = PlaceSelector(
+            "Destination: type a place, press Enter", self.run_task, self.get_bias, self.on_status
+        )
 
         self.surface_box = QComboBox()
         for key in SURFACE_OPTIONS:
@@ -466,7 +559,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(bottom)
         return page
 
-    def on_analyse(self):
+    def on_analyse(self) -> None:
+        """Start the route analysis."""
         if not self.analyse_button.isEnabled():  # an analysis is already running
             return
         start = self.start_input.value()
@@ -494,13 +588,22 @@ class MainWindow(QMainWindow):
         self.analyse_button.setEnabled(False)
         self.warning_label.setVisible(False)
 
-        def job(progress):
-            return analyse_route(start, end, mass, v_bike, surface,
-                                 progress=progress, use_cache=use_cache, bias=bias)
+        def job(progress: ProgressCallback) -> object:
+            return analyse_route(
+                cast("str | Place", start),
+                cast("str | Place", end),
+                mass,
+                v_bike,
+                surface,
+                progress=progress,
+                use_cache=use_cache,
+                bias=bias,
+            )
 
-        self.run_task(job, self.on_analysis_done, self.on_analysis_failed)
+        self.run_task(job, self.on_analysis_done, self.on_analysis_failed)  # type: ignore[arg-type]
 
-    def on_analysis_done(self, result: dict):
+    def on_analysis_done(self, result: AnalysisResult) -> None:
+        """Handle a successful analysis result."""
         self.analyse_button.setEnabled(True)
         self._last_result = result
         self._bias = (result["start"]["lat"], result["start"]["lon"])
@@ -508,12 +611,14 @@ class MainWindow(QMainWindow):
         self.refresh_history()
         self.on_status(f"Done: {len(result['chunks'])} chunks analysed.")
 
-    def on_analysis_failed(self, message: str):
+    def on_analysis_failed(self, message: str) -> None:
+        """Handle an analysis failure."""
         self.analyse_button.setEnabled(True)
         self.on_status("Analysis failed.")
         self.show_error("Analysis failed", message)
 
-    def show_results(self, result: dict):
+    def show_results(self, result: AnalysisResult) -> None:
+        """Display analysis results in the UI."""
         totals = result["totals"]
         self.tile_distance.set_value(f"{totals['distance_m'] / 1000:.1f} km")
         self.tile_energy.set_value(f"{totals['energy_j'] / 1000:.0f} kJ")
@@ -542,23 +647,26 @@ class MainWindow(QMainWindow):
                 (", ".join(chunk["notes"]), False),
             ]
             for column, (text, numeric) in enumerate(cells):
-                item = make_item(text, numeric)
+                item = make_item(text, numeric=numeric)
                 if chunk["notes"]:
                     item.setBackground(highlight)
                 self.table.setItem(row, column, item)
 
-    def on_report_chunk(self):
+    def on_report_chunk(self) -> None:
+        """Open the Local Knowledge tab pre-filled for the selected chunk."""
         rows = self.table.selectionModel().selectedRows()
         if not rows or self._last_result is None:
             self.on_status("Select a row in the table first.")
             return
         number = rows[0].row()
         chunk = self._last_result["chunks"][number]
-        self.kn_place.set_place({
-            "display_name": f"Chunk {number + 1} ({chunk['lat']:.4f}, {chunk['lon']:.4f})",
-            "lat": chunk["lat"],
-            "lon": chunk["lon"],
-        })
+        self.kn_place.set_place(
+            {
+                "display_name": f"Chunk {number + 1} ({chunk['lat']:.4f}, {chunk['lon']:.4f})",
+                "lat": chunk["lat"],
+                "lon": chunk["lon"],
+            }
+        )
         self.tabs.setCurrentIndex(1)
         self.kn_note.setFocus()
         self.on_status("Describe the problem, then save the report.")
@@ -576,8 +684,12 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(10)
 
-        self.kn_place = PlaceSelector("Where? Search a place, or use 'Report issue' on the Analyse tab",
-                                      self.run_task, self.get_bias, self.on_status)
+        self.kn_place = PlaceSelector(
+            "Where? Search a place, or use 'Report issue' on the Analyse tab",
+            self.run_task,
+            self.get_bias,
+            self.on_status,
+        )
         self.kn_kind = QComboBox()
         for key, effect in config.KNOWLEDGE_KINDS.items():
             self.kn_kind.addItem(effect["label"], key)
@@ -605,7 +717,9 @@ class MainWindow(QMainWindow):
         grid.setColumnStretch(3, 1)
         layout.addWidget(card)
 
-        self.kn_table = make_table(["ID", "Problem", "Note", "Latitude", "Longitude", "Radius (m)", "Reported", "Active"])
+        self.kn_table = make_table(
+            ["ID", "Problem", "Note", "Latitude", "Longitude", "Radius (m)", "Reported", "Active"]
+        )
         header = self.kn_table.horizontalHeader()
         for column in range(self.kn_table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
@@ -624,7 +738,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(bottom)
         return page
 
-    def on_save_knowledge(self):
+    def on_save_knowledge(self) -> None:
+        """Save a new local knowledge report."""
         place = self.kn_place.value()
         if not isinstance(place, dict):
             self.on_status("Press Find and pick a place first, or report from the Analyse tab.")
@@ -632,8 +747,14 @@ class MainWindow(QMainWindow):
         kind = self.kn_kind.currentData()
         note = self.kn_note.text().strip() or config.KNOWLEDGE_KINDS[kind]["label"]
         try:
-            database.insert_local_knowledge(note, kind, place["lat"], place["lon"], self.kn_radius.value())
-        except Exception as exc:
+            database.insert_local_knowledge(
+                note,
+                kind,
+                float(place["lat"]),  # type: ignore[arg-type]
+                float(place["lon"]),  # type: ignore[arg-type]
+                self.kn_radius.value(),
+            )
+        except (database.DatabaseError, OSError) as exc:
             log.exception("Could not save local knowledge")
             self.show_error("Could not save", f"The report could not be saved: {exc}")
             return
@@ -641,45 +762,55 @@ class MainWindow(QMainWindow):
         self.refresh_knowledge()
         self.on_status("Report saved. Run the analysis again to see its effect.")
 
-    def on_toggle_knowledge(self):
+    @staticmethod
+    def _table_text(table: QTableWidget, row: int, col: int) -> str:
+        """Read a table cell's text, returning an empty string for a missing item."""
+        item = table.item(row, col)
+        return item.text() if item is not None else ""
+
+    def on_toggle_knowledge(self) -> None:
+        """Toggle the active status of the selected report."""
         rows = self.kn_table.selectionModel().selectedRows()
         if not rows:
             self.on_status("Select a report first.")
             return
         row = rows[0].row()
-        report_id = int(self.kn_table.item(row, 0).text())
-        currently_active = self.kn_table.item(row, 7).text() == "Yes"
+        report_id = int(self._table_text(self.kn_table, row, 0))
+        currently_active = self._table_text(self.kn_table, row, 7) == "Yes"
         try:
-            database.set_local_knowledge_active(report_id, not currently_active)
-        except Exception as exc:
+            database.set_local_knowledge_active(report_id, is_active=not currently_active)
+        except (database.DatabaseError, OSError) as exc:
             log.exception("Could not toggle local knowledge")
             self.show_error("Toggle failed", f"Could not update the report: {exc}")
             return
         self.refresh_knowledge()
 
-    def refresh_knowledge(self):
+    def refresh_knowledge(self) -> None:
+        """Reload the local knowledge table from the database."""
         try:
             reports = database.get_all_local_knowledge()
-        except Exception as exc:
+        except (database.DatabaseError, OSError) as exc:
             log.exception("Could not load local knowledge")
             self.show_error("Load failed", f"Could not read local knowledge reports: {exc}")
             return
         self.kn_table.setRowCount(len(reports))
         for row, report in enumerate(reports):
-            kind = config.KNOWLEDGE_KINDS.get(report["kind"], {}).get("label", report["kind"])
+            kind_key = str(report["kind"])
+            effect = config.KNOWLEDGE_KINDS.get(kind_key)
+            label = effect["label"] if effect else kind_key
             has_place = report["lat"] is not None
-            cells = [
+            cells: list[tuple[str, bool]] = [
                 (str(report["id"]), True),
-                (kind, False),
-                (report["note"], False),
+                (label, False),
+                (str(report["note"]), False),
                 (f"{report['lat']:.4f}" if has_place else "-", True),
                 (f"{report['lon']:.4f}" if has_place else "-", True),
                 (f"{report['radius_m']:.0f}" if has_place else "-", True),
-                (report["reported_at"][:16].replace("T", " "), False),
+                (str(report["reported_at"])[:16].replace("T", " "), False),
                 ("Yes" if report["is_active"] else "No", False),
             ]
             for column, (text, numeric) in enumerate(cells):
-                self.kn_table.setItem(row, column, make_item(text, numeric))
+                self.kn_table.setItem(row, column, make_item(text, numeric=numeric))
 
     # ----- history tab
 
@@ -688,7 +819,9 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setSpacing(14)
 
-        self.history_table = make_table(["When", "Route", "Chunks", "Distance (km)", "Energy (kJ)", "Time (min)", "Mass (kg)"])
+        self.history_table = make_table(
+            ["When", "Route", "Chunks", "Distance (km)", "Energy (kJ)", "Time (min)", "Mass (kg)"]
+        )
         self.history_table.selectionModel().selectionChanged.connect(self.on_history_selection_changed)
         layout.addWidget(self.history_table, 1)
 
@@ -716,8 +849,9 @@ class MainWindow(QMainWindow):
         self.reloaded_label.setVisible(False)
         layout.addWidget(self.reloaded_label)
 
-        self.reloaded_table = make_table(["#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)",
-                                          "Speed (km/h)", "Power (W)", "Time (s)"])
+        self.reloaded_table = make_table(
+            ["#", "Length (m)", "Gradient (%)", "Surface", "Wind (m/s)", "Speed (km/h)", "Power (W)", "Time (s)"]
+        )
         self.reloaded_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.reloaded_table.setVisible(False)
         self.reloaded_table.setMinimumHeight(180)
@@ -725,49 +859,53 @@ class MainWindow(QMainWindow):
 
         return page
 
-    def refresh_history(self):
+    def refresh_history(self) -> None:
+        """Reload the run history table from the database."""
         try:
             runs = database.get_run_history()
-        except Exception as exc:
+        except (database.DatabaseError, OSError) as exc:
             log.exception("Could not load run history")
             self.show_error("Load failed", f"Could not read analysis history: {exc}")
             return
         self.history_table.setRowCount(len(runs))
         for row, run in enumerate(runs):
-            cells = [
-                (run["logged_at"][:19].replace("T", " "), False),
-                (run["route_name"] or f"Route {run['route_id']}", False),
+            logged_at = str(run["logged_at"])
+            route_name = str(run.get("route_name") or f"Route {run['route_id']}")
+            cells: list[tuple[str, bool]] = [
+                (logged_at[:19].replace("T", " "), False),
+                (route_name, False),
                 (str(run["chunks"]), True),
-                (f"{run['distance_m'] / 1000:.1f}", True),
-                (f"{run['energy_j'] / 1000:.0f}", True),
-                (f"{run['time_s'] / 60:.0f}", True),
-                (f"{run['rider_mass']:.0f}", True),
+                (f"{float(run['distance_m']) / 1000:.1f}", True),  # type: ignore[arg-type]
+                (f"{float(run['energy_j']) / 1000:.0f}", True),  # type: ignore[arg-type]
+                (f"{float(run['time_s']) / 60:.0f}", True),  # type: ignore[arg-type]
+                (f"{float(run['rider_mass']):.0f}", True),  # type: ignore[arg-type]
             ]
             for column, (text, numeric) in enumerate(cells):
-                item = make_item(text, numeric)
+                item = make_item(text, numeric=numeric)
                 if column == 0:
                     # Store route_id and logged_at on the first cell so on_reload_history can read them
                     item.setData(Qt.ItemDataRole.UserRole, (run["route_id"], run["logged_at"]))
                 self.history_table.setItem(row, column, item)
 
-    def on_export_logs(self):
+    def on_export_logs(self) -> None:
+        """Export segment logs to a CSV file."""
         path, _ = QFileDialog.getSaveFileName(self, "Export logs", "cycloroute_logs.csv", "CSV files (*.csv)")
         if not path:
             return
         try:
             count = database.export_logs_csv(path)
-        except Exception as exc:
+        except (database.DatabaseError, OSError) as exc:
             log.exception("CSV export failed")
             self.show_error("Export failed", str(exc))
             return
         self.on_status(f"Exported {count} rows to {path}")
 
-    def on_history_selection_changed(self):
+    def on_history_selection_changed(self) -> None:
         """Clear the reloaded view when the user changes their selection."""
         self.reloaded_label.setVisible(False)
         self.reloaded_table.setVisible(False)
 
-    def on_reload_history(self):
+    def on_reload_history(self) -> None:
         """Reload the full chunk details of the selected past analysis run."""
         rows = self.history_table.selectionModel().selectedRows()
         if not rows:
@@ -780,35 +918,36 @@ class MainWindow(QMainWindow):
         route_id, logged_at = first_cell.data(Qt.ItemDataRole.UserRole)
         try:
             chunks = database.get_segment_logs_for_run(route_id, logged_at)
-        except Exception as exc:
+        except (database.DatabaseError, OSError) as exc:
             log.exception("Could not reload run")
             self.show_error("Reload failed", f"Could not read the past run: {exc}")
             return
         self.show_reloaded_chunks(chunks)
         self.on_status(f"Reloaded {len(chunks)} chunks from {logged_at[:16].replace('T', ' ')}")
 
-    def show_reloaded_chunks(self, chunks: list):
-        """Display reloaded chunk details in the History tab's lower table."""
+    def show_reloaded_chunks(self, chunks: list[dict[str, object]]) -> None:
+        """Display reloaded chunk details in the History tab."""
         self.reloaded_label.setText(f"Showing {len(chunks)} chunks from a past analysis.")
         self.reloaded_label.setVisible(True)
         self.reloaded_table.setVisible(True)
         self.reloaded_table.setRowCount(len(chunks))
         for row, chunk in enumerate(chunks):
-            cells = [
-                (str(chunk["chunk_index"] + 1), True),
-                (f"{chunk['length']:.0f}", True),
-                (f"{chunk['gradient']:+.1f}", True),
-                (pretty(chunk["surface"]), False),
-                (f"{chunk['wind_speed']:.1f}", True),
-                (f"{chunk['v_bike'] * 3.6:.1f}", True),
-                (f"{chunk['power']:.0f}", True),
-                (f"{chunk['time_s']:.0f}", True),
+            cells: list[tuple[str, bool]] = [
+                (str(int(chunk["chunk_index"]) + 1), True),  # type: ignore[call-overload]
+                (f"{float(chunk['length']):.0f}", True),  # type: ignore[arg-type]
+                (f"{float(chunk['gradient']):+.1f}", True),  # type: ignore[arg-type]
+                (pretty(str(chunk["surface"])), False),
+                (f"{float(chunk['wind_speed']):.1f}", True),  # type: ignore[arg-type]
+                (f"{float(chunk['v_bike']) * 3.6:.1f}", True),  # type: ignore[arg-type]
+                (f"{float(chunk['power']):.0f}", True),  # type: ignore[arg-type]
+                (f"{float(chunk['time_s']):.0f}", True),  # type: ignore[arg-type]
             ]
             for column, (text, numeric) in enumerate(cells):
-                self.reloaded_table.setItem(row, column, make_item(text, numeric))
+                self.reloaded_table.setItem(row, column, make_item(text, numeric=numeric))
 
-    def on_tab_changed(self, index: int):
+    def on_tab_changed(self, index: int) -> None:
+        """Refresh the knowledge or history tab when it is selected."""
         if index == 1:
             self.refresh_knowledge()
-        elif index == 2:
+        elif index == 2:  # noqa: PLR2004
             self.refresh_history()
