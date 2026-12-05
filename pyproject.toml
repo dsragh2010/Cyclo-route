@@ -1,0 +1,71 @@
+[project]
+name = "cycloroute"
+version = "0.1.0"
+description = "A cycling route analyser that uses physics to estimate energy and time"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "pandas>=3.0.6",
+    "pyside6>=6.12.0",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+cycloroute = "cycloroute.main:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "TRY004"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["."]
+check_untyped_defs = true
+disable_error_code = ["import-untyped"]
+
+[tool.pylint.main]
+py-version = "3.13"
+extension-pkg-allow-list = ["PySide6"]
+
+[tool.pylint.typecheck]
+generated-members = ["connect"]
+
+[tool.pylint.format]
+max-line-length = 120
+
+[tool.pylint."messages control"]
+disable = [
+    "broad-exception-caught",
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+    "protected-access",
+    "redefined-outer-name",
+    "too-few-public-methods",
+    "too-many-instance-attributes",
+    "too-many-return-statements",
+    "too-many-arguments",
+    "too-many-locals",
+    "too-many-statements",
+    "too-many-positional-arguments",
+    "unused-argument",
+]
