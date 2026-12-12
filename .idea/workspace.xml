@@ -5,8 +5,11 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="2d2dfef3-3087-486d-ad3c-e2a79d0c078f" name="Changes" comment="v1">
-      <change beforePath="$PROJECT_DIR$/.idea/vcs.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/cycloroute.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/cycloroute.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/cycloroute/gui.py" beforeDir="false" afterPath="$PROJECT_DIR$/src/cycloroute/gui.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_gui.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_gui.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -16,6 +19,77 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
     <option name="RESET_MODE" value="HARD" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;dsragh2010&quot;
+  }
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/dsragh2010/Cyclo-route.git&quot;,
+    &quot;accountId&quot;: &quot;9b8a882a-12dd-452e-96f7-0c6e2e4f619f&quot;
+  }
+}</component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.00010408142914" />
+      <entry key="MS500" value="1.167112624365333" />
+      <entry key="S2" value="1.9250231675373501" />
+      <entry key="S5" value="2.444258362140636" />
+      <entry key="S10" value="2.6951390853244948" />
+      <entry key="S30" value="3.3959888283381514" />
+      <entry key="S60" value="6.619383736188025" />
+      <entry key="M2" value="14.335891661533816" />
+      <entry key="M5" value="26.518004575375787" />
+      <entry key="M10" value="33.22856785743926" />
+      <entry key="M15" value="35.8943488394319" />
+      <entry key="M30" value="38.81000059172691" />
+      <entry key="H1" value="40.36908355917619" />
+      <entry key="H2" value="41.17535106031941" />
+      <entry key="H4" value="41.58535084946321" />
+      <entry key="D1" value="41.930566617702226" />
+      <entry key="W1" value="41.99007295112661" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.835167347049891" />
+      <entry key="MS500" value="1.1230521491127117" />
+      <entry key="S2" value="1.9050389125767506" />
+      <entry key="S5" value="2.4340552919968688" />
+      <entry key="S10" value="2.6895202624117065" />
+      <entry key="S30" value="3.3936125189336384" />
+      <entry key="S60" value="6.6163370834716595" />
+      <entry key="M2" value="14.331460044205645" />
+      <entry key="M5" value="26.514140419398394" />
+      <entry key="M10" value="33.226027141058445" />
+      <entry key="M15" value="35.89249092758216" />
+      <entry key="M30" value="38.808981091023576" />
+      <entry key="H1" value="40.36854944222329" />
+      <entry key="H2" value="41.17507768098266" />
+      <entry key="H4" value="41.58521255008294" />
+      <entry key="D1" value="41.930543341690566" />
+      <entry key="W1" value="41.99006962041114" />
+    </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 1,
@@ -29,10 +103,15 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python.main.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "git-widget-placeholder": "main",
+    "node.js.detected.package.eslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
     "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
     "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
     "settings.editor.selected.configurable": "vcs.Git"
   }
@@ -40,7 +119,7 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-342d7f33e45b-e0583fc556d1-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.7307.351" />
+        <option value="bundled-python-sdk-bd0420dd69d0-f23a76ab2c22-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.8311.194" />
       </set>
     </attachedChunks>
   </component>
@@ -62,6 +141,9 @@
     </task>
     <option name="localTasksCounter" value="2" />
     <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="v1" />

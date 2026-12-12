@@ -130,6 +130,23 @@ def test_comparison_table_ranks_routes_and_selection_updates_results(app, window
     assert window._last_result["route_name"] == "Route B"
 
 
+def test_route_and_chunk_selection_update_map(window, monkeypatch):
+    result = fake_result()
+    map_updates = []
+    monkeypatch.setattr(window.map_view, "set_route", lambda route, index=None: map_updates.append((route, index)))
+    window._ranked_results = [result]
+    window.comparison_table.setRowCount(1)
+
+    window.comparison_table.selectRow(0)
+    assert map_updates[-1] == (result, None)
+
+    window.table.selectRow(1)
+    assert map_updates[-1] == (result, 1)
+
+    window.comparison_table.clearSelection()
+    assert map_updates[-1] == (None, None)
+
+
 def test_failed_analysis_shows_message_and_reenables_button(app, window, monkeypatch):
     def broken(*args, **kwargs):
         raise ApiError("No internet connection, or the server cannot be reached.")

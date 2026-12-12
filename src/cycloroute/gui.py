@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
+    QDockWidget,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
@@ -33,6 +34,7 @@ from .api_handler import (
     RateLimitError,
     search_places,
 )
+from .map_view import RouteMapView
 from .physics import SURFACE_OPTIONS
 from .ranking import rank_routes
 
@@ -353,6 +355,15 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._build_knowledge_tab(), "Local knowledge")
         self.tabs.addTab(self._build_history_tab(), "History")
         self.tabs.currentChanged.connect(self.on_tab_changed)
+
+        self.map_view = RouteMapView()
+        self.map_dock = QDockWidget("Route map", self)
+        self.map_dock.setObjectName("routeMapDock")
+        self.map_dock.setMinimumWidth(300)
+        self.map_dock.setWidget(self.map_view)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.map_dock)
+        self.resizeDocks([self.map_dock], [360], Qt.Orientation.Horizontal)
+        self.menuBar().addMenu("View").addAction(self.map_dock.toggleViewAction())
         self.statusBar().showMessage("Ready. Type a start and a destination, then press Enter to find them.")
 
         self.refresh_knowledge()
@@ -487,6 +498,7 @@ class MainWindow(QMainWindow):
         self.table = make_table(self.RESULT_HEADERS)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setMinimumHeight(220)
+        self.table.itemSelectionChanged.connect(self.on_chunk_selected)
         layout.addWidget(self.table, 1)
 
         bottom = QHBoxLayout()
@@ -586,6 +598,9 @@ class MainWindow(QMainWindow):
             self.comparison_table.selectRow(0)
             self.on_route_selected()
             self._bias = (result[0]["start"]["lat"], result[0]["start"]["lon"])
+        else:
+            self._last_result = None
+            self.map_view.set_route(None)
         self.refresh_history()
         if result:
             self.on_status(f"Done: {len(result)} route(s) compared; rank 1 has {len(result[0]['chunks'])} chunks.")
@@ -610,6 +625,7 @@ class MainWindow(QMainWindow):
         else:
             self.warning_label.setVisible(False)
 
+        self.table.clearSelection()
         chunks = result["chunks"]
         self.table.setRowCount(len(chunks))
         highlight = QColor(220, 180, 110, 45)
@@ -630,17 +646,30 @@ class MainWindow(QMainWindow):
                 if chunk["notes"]:
                     item.setBackground(highlight)
                 self.table.setItem(row, column, item)
+        self.map_view.set_route(result)
 
     def on_route_selected(self):
         """Refresh the result tiles and chunk table for the selected ranked route."""
         rows = self.comparison_table.selectionModel().selectedRows()
         if not rows:
+            self._last_result = None
+            self.map_view.set_route(None)
             return
         index = rows[0].row()
         if index >= len(self._ranked_results):
+            self._last_result = None
+            self.map_view.set_route(None)
             return
         self._last_result = self._ranked_results[index]
         self.show_results(self._last_result)
+
+    def on_chunk_selected(self):
+        if self._last_result is None:
+            self.map_view.set_route(None)
+            return
+        rows = self.table.selectionModel().selectedRows()
+        selected_index = rows[0].row() if rows else None
+        self.map_view.set_route(self._last_result, selected_index)
 
     def on_report_chunk(self):
         rows = self.table.selectionModel().selectedRows()
