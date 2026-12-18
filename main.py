@@ -1,6 +1,11 @@
 import sys
 
-from cycloroute.main import main
+from PySide6.QtWidgets import QApplication
+
+from cycloroute.gui import MainWindow
 
 if __name__ == "__main__":
-    sys.exit(main())
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
