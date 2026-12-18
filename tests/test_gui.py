@@ -4,7 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
-from cycloroute.gui import MainWindow
+from main import MainWindow
 
 
 def test_window_calculates_and_shows_ride_estimates():

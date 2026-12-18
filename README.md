@@ -13,6 +13,10 @@ uv sync
 uv run main.py
 ```
 
+## Development on Oracle Linux
+
+Oracle Linux 10.2 and 10.3 were used as development environments for this project. The same Python and PySide6 code runs on both versions; it does not depend on Oracle Linux-specific features. In a terminal on either system, `uv sync` installs the project dependencies, `uv run main.py` starts the app, and `uv run pytest` runs the tests. A graphical desktop session is needed to see the app window.
+
 ## How the calculation works
 
 The program first changes distance from kilometres to metres and speed from kilometres per hour to metres per second. It then uses these formulas:
@@ -26,9 +30,8 @@ The app shows time in minutes and energy in kilojoules. The estimate does not in
 ## How the program works
 
 1. `main.py` opens the PySide6 application and shows the main window.
-2. `gui.py` collects the four values and runs its `calculate` function when the button is clicked.
-3. `physics.py` converts the units, applies the formulas, and returns the time and energy.
-4. The window shows the answers in minutes and kilojoules.
+2. The Calculate button runs the `calculate` function, which reads the four values and calls `estimate_ride`.
+3. `estimate_ride` applies the formulas and returns the time and energy. The window shows the answers in minutes and kilojoules.
 
 ## Viva questions
 
@@ -41,8 +44,7 @@ The app shows time in minutes and energy in kilojoules. The estimate does not in
 ## Project files
 
 - `main.py` starts the PySide6 application.
-- `src/cycloroute/gui.py` builds the window and connects the button to the calculation.
-- `src/cycloroute/physics.py` contains the ride-time and climbing-energy calculation.
+- `main.py` contains the window and the ride-time and climbing-energy calculation.
 - `tests/` contains small checks for the calculation and the window.
 
 Run the tests with:
