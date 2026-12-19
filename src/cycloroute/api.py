@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 
 import requests
@@ -66,6 +67,81 @@ def geocode(place):
     raise ServiceError("Photon / Nominatim", f"No results for {query!r}")
 
 
+def search_places(text, limit=5):
+    query = text.strip()
+    if not query:
+        raise ValueError("Enter a place name to search")
+    if limit <= 0:
+        raise ValueError("limit must be positive")
+
+    photon_error = None
+    try:
+        payload = _request_json("Photon", PHOTON_URL, params={"q": query, "limit": limit})
+    except ServiceError as exc:
+        photon_error = exc
+        payload = None
+
+    places = []
+    labels = set()
+    features = []
+    if isinstance(payload, dict):
+        features = payload.get("features", [])
+    if isinstance(features, list):
+        for feature in features:
+            try:
+                properties = feature.get("properties", {})
+                coordinates = feature["geometry"]["coordinates"]
+                label_parts = []
+                for part_name in ("name", "city", "state", "country"):
+                    part = properties.get(part_name)
+                    if part and part not in label_parts:
+                        label_parts.append(str(part))
+                label = ", ".join(label_parts)
+                if not label or label in labels:
+                    continue
+                longitude, latitude = coordinates[:2]
+                place = (label, Coordinate(float(latitude), float(longitude)))
+                places.append(place)
+                labels.add(label)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+    if places:
+        return places[:limit]
+
+    nominatim_error = None
+    try:
+        payload = _request_json(
+            "Nominatim",
+            NOMINATIM_URL,
+            params={"q": query, "format": "jsonv2", "limit": limit},
+        )
+    except ServiceError as exc:
+        nominatim_error = exc
+        payload = None
+
+    places = []
+    labels = set()
+    if isinstance(payload, list):
+        for item in payload:
+            try:
+                label = item.get("display_name", "").strip()
+                if not label or label in labels:
+                    continue
+                coordinate = Coordinate(float(item["lat"]), float(item["lon"]))
+                places.append((label, coordinate))
+                labels.add(label)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+    if places:
+        return places[:limit]
+
+    if nominatim_error is not None:
+        if photon_error is not None:
+            raise ServiceError("Photon / Nominatim", f"{photon_error}; {nominatim_error}")
+        raise ServiceError("Photon / Nominatim", str(nominatim_error))
+    return []
+
+
 def _coordinate(value):
     if isinstance(value, Coordinate):
         return value
@@ -76,19 +152,42 @@ def _route_cache_key(start, end):
     return f"{start.latitude:.5f},{start.longitude:.5f}:{end.latitude:.5f},{end.longitude:.5f}"
 
 
-def _read_cache(path):
-    try:
-        secure_file(path)
-        if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
-        return {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _write_cache(path, cache):
+def _open_cache(path):
     secure_file(path, create=True)
-    path.write_text(json.dumps(cache, separators=(",", ":")), encoding="utf-8")
+    connection = sqlite3.connect(path, timeout=10)
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS route_cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+    )
+    return connection
+
+
+def _read_cache(path, key):
+    try:
+        connection = _open_cache(path)
+        try:
+            row = connection.execute(
+                "SELECT payload FROM route_cache WHERE cache_key = ?", (key,)
+            ).fetchone()
+        finally:
+            connection.close()
+        secure_file(path)
+        if row is None:
+            return None
+        return json.loads(row[0])
+    except (OSError, ValueError, sqlite3.Error):
+        return None
+
+
+def _write_cache(path, key, payload):
+    connection = _open_cache(path)
+    try:
+        with connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO route_cache (cache_key, payload) VALUES (?, ?)",
+                (key, json.dumps(payload, separators=(",", ":"))),
+            )
+    finally:
+        connection.close()
     secure_file(path)
 
 
@@ -142,10 +241,10 @@ def get_routes(
         path = Path(cache_path)
     else:
         path = get_paths().route_cache
-    cache = _read_cache(path)
     key = _route_cache_key(start, end)
-    if key in cache:
-        routes = _parse_routes(cache[key])
+    cached_payload = _read_cache(path, key)
+    if cached_payload is not None:
+        routes = _parse_routes(cached_payload)
         if routes:
             return routes[:MAX_ROUTES]
 
@@ -163,10 +262,9 @@ def get_routes(
             continue
         routes = _parse_routes(payload)
         if routes:
-            cache[key] = payload
             try:
-                _write_cache(path, cache)
-            except OSError:
+                _write_cache(path, key, payload)
+            except (OSError, sqlite3.Error):
                 pass
             return routes[:MAX_ROUTES]
         errors.append(f"{service}: no usable routes")

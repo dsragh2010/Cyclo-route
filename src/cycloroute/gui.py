@@ -1,4 +1,4 @@
-from PySide6.QtCore import QPointF, Qt, QThread, Signal
+from PySide6.QtCore import QPoint, QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QMenu,
     QPushButton,
     QGraphicsDropShadowEffect,
     QScrollArea,
@@ -39,6 +40,9 @@ QFrame#glassCard { background-color: rgba(255, 255, 255, 183); border: 1px solid
 QFrame#softCard { background-color: rgba(244, 250, 253, 185); border: 1px solid rgba(213,230,238,200); border-radius: 17px; }
 QLineEdit, QDoubleSpinBox, QComboBox { background: rgba(255,255,255,205); border: 1px solid rgba(163,190,204,190); border-radius: 11px; padding: 10px 12px; min-height: 20px; selection-background-color: #3c88a5; }
 QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus { border: 1px solid #53a1ba; background: rgba(255,255,255,245); }
+QMenu { background: rgba(255,255,255,245); border: 1px solid rgba(163,190,204,220); border-radius: 12px; padding: 5px; }
+QMenu::item { color: #24485b; padding: 8px 16px; border-radius: 7px; }
+QMenu::item:selected { background: rgba(83,161,186,45); color: #173c53; }
 QPushButton { background: rgba(255,255,255,180); color: #24485b; border: 1px solid rgba(174,199,210,210); border-radius: 12px; padding: 10px 16px; font-weight: 650; }
 QPushButton:hover { background: rgba(255,255,255,245); border-color: #7eacbf; }
 QPushButton:disabled { color: #93a6b0; background: rgba(230,239,243,150); }
@@ -160,12 +164,16 @@ class AnalysisWorker(QThread):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, database=None, analyzer=None):
+    def __init__(self, database=None, analyzer=None, place_searcher=None):
         super().__init__()
         self.database = database or Database()
         self.analyzer = analyzer or self._perform_analysis
+        self.place_searcher = place_searcher or api.search_places
         self.results = []
         self._worker = None
+        self._place_workers = {}
+        self._place_menus = {}
+        self.chosen_places = {}
         self.setWindowTitle("CycloRoute — Ride, understood.")
         self.setMinimumSize(980, 740)
         self.resize(1240, 920)
@@ -230,9 +238,13 @@ class MainWindow(QMainWindow):
         self.origin_input = QLineEdit()
         self.origin_input.setPlaceholderText("Starting place")
         self.origin_input.setAccessibleName("Starting place")
+        self.origin_input.returnPressed.connect(self._search_current_place)
+        self.origin_input.textEdited.connect(self._place_text_edited)
         self.destination_input = QLineEdit()
         self.destination_input.setPlaceholderText("Destination")
         self.destination_input.setAccessibleName("Destination")
+        self.destination_input.returnPressed.connect(self._search_current_place)
+        self.destination_input.textEdited.connect(self._place_text_edited)
         fields.addWidget(self._labeled_field("FROM", self.origin_input), 1)
         fields.addWidget(self._labeled_field("TO", self.destination_input), 1)
         form_layout.addLayout(fields)
@@ -435,10 +447,101 @@ class MainWindow(QMainWindow):
         self._refresh_history()
         return self._scroll_page(page)
 
+    def _place_input(self, place_key):
+        if place_key == "origin":
+            return self.origin_input
+        return self.destination_input
+
+    def _place_key(self, field):
+        if field is self.origin_input:
+            return "origin"
+        return "destination"
+
+    def _search_current_place(self):
+        field = self.sender()
+        self._search_places(self._place_key(field))
+
+    def _place_text_edited(self, text):
+        field = self.sender()
+        self._clear_place_choice(self._place_key(field))
+
+    def _clear_place_choice(self, place_key):
+        self.chosen_places.pop(place_key, None)
+
+    def _search_places(self, place_key):
+        field = self._place_input(place_key)
+        query = field.text().strip()
+        if not query:
+            self.status_label.setText("Type a place name before searching.")
+            return
+
+        self.chosen_places.pop(place_key, None)
+        field.setEnabled(False)
+        self.status_label.setText(f"Searching for {query}…")
+        worker = AnalysisWorker(self.place_searcher, query)
+        worker.place_key = place_key
+        worker.place_query = query
+        self._place_workers[place_key] = worker
+        worker.completed.connect(self._place_search_completed)
+        worker.failed.connect(self._place_search_failed)
+        worker.finished.connect(self._place_search_finished)
+        worker.start()
+
+    def _place_search_completed(self, places):
+        worker = self.sender()
+        self._show_place_results(worker.place_key, worker.place_query, places)
+
+    def _place_search_failed(self, message):
+        worker = self.sender()
+        place_key = worker.place_key
+        query = worker.place_query
+        field = self._place_input(place_key)
+        if field.text().strip() == query:
+            self.status_label.setText(f"Couldn’t search for places: {message}")
+
+    def _place_search_finished(self):
+        worker = self.sender()
+        field = self._place_input(worker.place_key)
+        field.setEnabled(True)
+
+    def _show_place_results(self, place_key, query, places):
+        field = self._place_input(place_key)
+        if field.text().strip() != query:
+            return
+        if not places:
+            self.status_label.setText("No places found. Try another spelling or a nearby landmark.")
+            return
+
+        old_menu = self._place_menus.get(place_key)
+        if old_menu is not None:
+            old_menu.hide()
+            old_menu.deleteLater()
+        menu = QMenu(self)
+        menu.setProperty("place_key", place_key)
+        for label, coordinate in places:
+            action = menu.addAction(label)
+            action.setData((label, coordinate))
+        menu.triggered.connect(self._place_suggestion_selected)
+        self._place_menus[place_key] = menu
+        self.status_label.setText("Choose the correct place from the suggestions.")
+        menu.popup(field.mapToGlobal(QPoint(0, field.height())))
+
+    def _place_suggestion_selected(self, action):
+        menu = self.sender()
+        place_key = menu.property("place_key")
+        label, coordinate = action.data()
+        self._choose_place(place_key, label, coordinate)
+
+    def _choose_place(self, place_key, label, coordinate):
+        field = self._place_input(place_key)
+        field.setText(label)
+        self.chosen_places[place_key] = (label, coordinate)
+        menu = self._place_menus.get(place_key)
+        if menu is not None:
+            menu.hide()
+
     def _perform_analysis(self, origin, destination, mass_kg, speed_kmh):
-        start = api.geocode(origin)
-        end = api.geocode(destination)
-        route_options = api.get_routes(start, end)
+        route_options = api.get_routes(origin, destination)
         reports = self.database.list_reports()
         results = analysis.analyse_alternatives(route_options, mass_kg, speed_kmh, reports)
         return rank_routes(results)
@@ -449,12 +552,19 @@ class MainWindow(QMainWindow):
         if not origin or not destination:
             self.status_label.setText("Add both a starting place and destination to continue.")
             return
+        if "origin" not in self.chosen_places or "destination" not in self.chosen_places:
+            self.status_label.setText("Choose a place from the suggestions for both fields before continuing.")
+            return
         self.analyse_button.setEnabled(False)
         self.analyse_button.setText("Analysing…")
         self.status_label.setText("Searching routes and modelling terrain, surface, and wind…")
         mass = self.mass_input.value()
         speed = self.speed_input.value()
-        self._worker = AnalysisWorker(self.analyzer, origin, destination, mass, speed)
+        origin_coordinate = self.chosen_places["origin"][1]
+        destination_coordinate = self.chosen_places["destination"][1]
+        self._worker = AnalysisWorker(
+            self.analyzer, origin_coordinate, destination_coordinate, mass, speed
+        )
         self._worker.completed.connect(self._analysis_complete)
         self._worker.failed.connect(self._analysis_failed)
         self._worker.start()

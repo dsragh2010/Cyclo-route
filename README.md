@@ -50,6 +50,8 @@ You can also launch it with `uv run main.py`. Run the offline test suite with `u
 
 The user enters a starting place and a destination. The app fetches a cycling route between them, splits it into chunks of about 500 m, and for each chunk calculates three forces the cyclist works against:
 
+To avoid spelling mistakes, type each place and press Enter, then choose the correct suggestion from the dropdown before analysing. The chosen suggestions provide the exact coordinates used for routing.
+
 1. **Gravitational resistance** — the component of weight along the slope
 2. **Rolling resistance** — tyre and surface friction
 3. **Aerodynamic drag** — air resistance, adjusted for wind direction and speed
@@ -159,7 +161,19 @@ On first launch, the application creates per-user data, cache, and log locations
 - **macOS:** `~/Library/Application Support/CycloRoute/`, `~/Library/Caches/CycloRoute/`, and `~/Library/Logs/CycloRoute/`.
 - **Windows:** `%APPDATA%/CycloRoute/` for data and `%LOCALAPPDATA%/CycloRoute/Cache/` and `%LOCALAPPDATA%/CycloRoute/Logs/` for cache and logs.
 
-On POSIX systems, it restricts application directories to owner-only access (`0700`) and regular files to owner-only access (`0600`). It refuses symlinks and, on POSIX systems, files not owned by the current user. If the old `data/` checkout contains an eligible `cycloroute.db` or `route_cache.json`, the application copies it to the new location without replacing files already there. Route analysis requires an internet connection.
+On POSIX systems, it restricts application directories to owner-only access (`0700`) and regular files to owner-only access (`0600`). It refuses symlinks and, on POSIX systems, files not owned by the current user. If the old `data/` checkout contains an eligible `cycloroute.db`, the application copies it to the new location without replacing files already there. All saved data — history, local reports, and the route cache (`route_cache.db`) — is stored in SQLite databases. Route analysis requires an internet connection.
+
+Every online service CycloRoute uses is free, needs no API key, and runs on open-source software:
+
+| Service | Open-source project | Licence |
+|---|---|---|
+| Photon | komoot/photon | Apache-2.0 |
+| Nominatim | osm-search/Nominatim | GPL-2.0 |
+| OpenStreetMap Routing (FOSSGIS) and OSRM demo | Project-OSRM/osrm-backend | BSD-2-Clause |
+| Open-Meteo (elevation and wind) | open-meteo/open-meteo | AGPL-3.0 |
+| OpenTopoData | ajnisbet/opentopodata | MIT |
+
+The public servers are free for fair, non-heavy use under each provider's usage policy; Open-Meteo's free API is for non-commercial use, and every service can be self-hosted from its open-source code if needed.
 
 ## References
 

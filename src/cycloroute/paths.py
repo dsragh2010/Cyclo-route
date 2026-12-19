@@ -18,7 +18,7 @@ class AppPaths:
 
     @property
     def route_cache(self):
-        return self.cache_dir / "route_cache.json"
+        return self.cache_dir / "route_cache.db"
 
     @property
     def log_file(self):
@@ -73,5 +73,4 @@ def get_paths(legacy_dir=None):
     if legacy_dir is None:
         legacy_dir = Path(__file__).resolve().parents[2] / "data"
     _copy_legacy(Path(legacy_dir) / "cycloroute.db", paths.database)
-    _copy_legacy(Path(legacy_dir) / "route_cache.json", paths.route_cache)
     return paths
