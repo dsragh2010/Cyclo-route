@@ -22,7 +22,7 @@
 
 ### On this page
 
-[Overview](#what-it-does) · [How it works](#how-it-works) · [Route ranking](#route-comparison-and-ranking) · [Features](#main-features) · [Physics](#physics-formulas-used) · [Tools and services](#software-used) · [Project structure](#project-structure) · [Limitations](#limitations) · [Local data](#local-data) · [Development notes](docs/DEVELOPMENT_NOTES.md) · [Security](docs/SECURITY.md) · [References](#references)
+[Overview](#what-it-does) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Route ranking](#route-comparison-and-ranking) · [Features](#main-features) · [Physics](#physics-formulas-used) · [Tools and services](#software-used) · [Project structure](#project-structure) · [Limitations](#limitations) · [Local data](#local-data) · [Development notes](docs/DEVELOPMENT_NOTES.md) · [Security](docs/SECURITY.md) · [References](#references)
 
 ---
 
@@ -34,6 +34,17 @@ Normal map apps only tell you the distance and travel time of a route. But for a
 - **Road surface** — rolling resistance differs a lot between asphalt, mud, sand, etc.
 - **Wind** — a headwind costs far more than a tailwind saves because air drag grows with the square of speed
 - **Local knowledge** — riders can report problems like waterlogged roads or potholes, and the app adjusts the calculation for those areas
+
+## Quick start
+
+CycloRoute requires Python 3.13 or newer and [uv](https://docs.astral.sh/uv/). From the project directory, install the application and development dependencies, then launch it:
+
+```bash
+uv sync --dev
+uv run cycloroute
+```
+
+You can also launch it with `uv run main.py`. Run the offline test suite with `uv run pytest`. Route analysis needs an internet connection to access the public mapping, elevation, and weather services listed below.
 
 ## How it works
 
@@ -65,7 +76,7 @@ Place names → Search coordinates → Get cycling route → Split into chunks
 
 - **Physics engine** (`cycloroute/physics.py`) — calculates all the forces. It has no input/output code, so it's easy to test independently.
 - **Route analysis** (`cycloroute/analysis.py`) — puts everything together: builds chunks, gets wind data, applies local knowledge, and runs the physics.
-- **Local knowledge** — users can report road problems like waterlogging, potholes, loose gravel, and roadworks at a location with a radius. Chunks near the report get a worse surface type and lower speed.
+- **Local knowledge** — in the Local knowledge tab, users can add reports for waterlogging, potholes, loose gravel, or roadworks at a latitude/longitude and a 10 m–10 km radius; notes are optional and reports can be removed. Reports stay on the device. Matching chunks use a less favourable surface and/or reduced speed during analysis.
 - **Data logging** — every analysed alternative is saved to a SQLite database. The History tab lists the 50 most recent runs, reloads a run's chunk details, and exports segment logs to CSV.
 - **GUI** (`cycloroute/gui.py`) — three tabs: Analyse, Local knowledge, and History. Includes an elevation profile graph and a per-chunk results table, with a translucent rounded-card interface.
 - **Error handling** — place search, routing, and elevation have fallback services; if wind data is unavailable, the run uses calm wind and shows a warning. Network errors identify the service that failed.
@@ -107,13 +118,13 @@ For each chunk:
 
 | Service | Used for |
 |---|---|
-| Photon | Primary place-name search |
-| Nominatim | Place-name search fallback |
-| OpenStreetMap Routing | Preferred cycling-route service |
-| OSRM public demo server | Cycling-route fallback |
-| Open-Meteo | Elevation and wind data |
-| OpenTopoData | Backup elevation data |
-| OpenStreetMap | Road network and place names |
+| [Photon](https://photon.komoot.io/) | Primary place-name search |
+| [Nominatim](https://nominatim.openstreetmap.org/) | Place-name search fallback |
+| [OpenStreetMap Routing](https://routing.openstreetmap.de/) | Preferred cycling-route service |
+| [OSRM public demo server](https://router.project-osrm.org/) | Cycling-route fallback |
+| [Open-Meteo](https://open-meteo.com/) | Elevation and wind data |
+| [OpenTopoData](https://www.opentopodata.org/) | Backup elevation data |
+| [OpenStreetMap](https://www.openstreetmap.org/) | Road network and place names |
 
 ## Project structure
 
