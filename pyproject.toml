@@ -1,12 +1,17 @@
 [project]
 name = "cycloroute"
-version = "0.1.0"
-description = "A simple PySide6 app that estimates cycling time and uphill energy"
+version = "0.2.0"
+description = "A physics-based cycling route analyser"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 dependencies = [
     "pyside6>=6.6",
+    "requests>=2.31",
+    "pandas>=2.2",
 ]
+
+[project.scripts]
+cycloroute = "cycloroute.main:main"
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -16,8 +21,8 @@ build-backend = "setuptools.build_meta"
 dev = ["pytest>=8.0"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["src"]
 testpaths = ["tests"]
 
-[tool.setuptools]
-py-modules = ["main"]
+[tool.setuptools.packages.find]
+where = ["src"]

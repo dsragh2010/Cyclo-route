@@ -4,7 +4,17 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="2d2dfef3-3087-486d-ad3c-e2a79d0c078f" name="Changes" comment="final submission" />
+    <list default="true" id="2d2dfef3-3087-486d-ad3c-e2a79d0c078f" name="Changes" comment="final submission">
+      <change beforePath="$PROJECT_DIR$/.idea/cycloroute.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/cycloroute.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pyproject.toml" beforeDir="false" afterPath="$PROJECT_DIR$/pyproject.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_gui.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_gui.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_physics.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_physics.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/uv.lock" beforeDir="false" afterPath="$PROJECT_DIR$/uv.lock" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -20,31 +30,31 @@
     &quot;assignee&quot;: &quot;dsragh2010&quot;
   }
 }</component>
-  <component name="GithubPullRequestsUISettings">{
-  &quot;selectedUrlAndAccountId&quot;: {
-    &quot;url&quot;: &quot;https://github.com/dsragh2010/Cyclo-route.git&quot;,
-    &quot;accountId&quot;: &quot;9b8a882a-12dd-452e-96f7-0c6e2e4f619f&quot;
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "https://github.com/dsragh2010/Cyclo-route.git",
+    "accountId": "bcfd6eb2-9b40-4b0e-b4a4-3e0239dbec36"
   }
-}</component>
+}]]></component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0263140495145784" />
-      <entry key="MS500" value="1.8602495891610156" />
-      <entry key="S2" value="3.6575402154772605" />
-      <entry key="S5" value="4.767141788751181" />
-      <entry key="S10" value="5.315063050642302" />
-      <entry key="S30" value="6.240452268004002" />
-      <entry key="S60" value="9.48337949503368" />
-      <entry key="M2" value="17.198336665185384" />
-      <entry key="M5" value="29.418980311285818" />
-      <entry key="M10" value="36.16692130890134" />
-      <entry key="M15" value="38.850036009364494" />
-      <entry key="M30" value="41.78608549073789" />
-      <entry key="H1" value="43.35665571033827" />
-      <entry key="H2" value="44.16901551881008" />
-      <entry key="H4" value="44.58215215512507" />
-      <entry key="D1" value="44.93002916229364" />
-      <entry key="W1" value="44.98999606491653" />
+      <entry key="MS100" value="1.0000000060942764" />
+      <entry key="MS500" value="1.0276731937668164" />
+      <entry key="S2" value="2.1353997408890275" />
+      <entry key="S5" value="4.842816276433248" />
+      <entry key="S10" value="8.041440593365564" />
+      <entry key="S30" value="18.400917964359806" />
+      <entry key="S60" value="29.979701436828496" />
+      <entry key="M2" value="45.08476001595855" />
+      <entry key="M5" value="69.8711913776688" />
+      <entry key="M10" value="86.69601360707445" />
+      <entry key="M15" value="94.15007735746495" />
+      <entry key="M30" value="102.83628817186877" />
+      <entry key="H1" value="107.71620484712135" />
+      <entry key="H2" value="110.30527449784154" />
+      <entry key="H4" value="111.63912482469102" />
+      <entry key="D1" value="112.77128421380455" />
+      <entry key="W1" value="112.96727935575495" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -66,23 +76,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.7979995645006915" />
-      <entry key="MS500" value="1.5778032611626316" />
-      <entry key="S2" value="3.4646257349295055" />
-      <entry key="S5" value="4.668900000021864" />
-      <entry key="S10" value="5.261568143424451" />
-      <entry key="S30" value="6.221189605119323" />
-      <entry key="S60" value="9.471795910401518" />
-      <entry key="M2" value="17.18962232678146" />
-      <entry key="M5" value="29.413394596422293" />
-      <entry key="M10" value="36.16351635343142" />
-      <entry key="M15" value="38.84760087809785" />
-      <entry key="M30" value="41.78477675650225" />
-      <entry key="H1" value="43.35597680070865" />
-      <entry key="H2" value="44.1686696964361" />
-      <entry key="H4" value="44.58197762219623" />
-      <entry key="D1" value="44.929999845655516" />
-      <entry key="W1" value="44.98999187121235" />
+      <entry key="MS100" value="0.9138314555716913" />
+      <entry key="MS500" value="1.009125049480675" />
+      <entry key="S2" value="2.1239871017978396" />
+      <entry key="S5" value="4.831294118566479" />
+      <entry key="S10" value="8.031425160161039" />
+      <entry key="S30" value="18.392387474205904" />
+      <entry key="S60" value="29.97206139746185" />
+      <entry key="M2" value="45.07782627050613" />
+      <entry key="M5" value="69.86547530729177" />
+      <entry key="M10" value="86.6919785640643" />
+      <entry key="M15" value="94.14702136010803" />
+      <entry key="M30" value="102.8345415427339" />
+      <entry key="H1" value="107.71526902276032" />
+      <entry key="H2" value="110.30478985940313" />
+      <entry key="H4" value="111.63887817850542" />
+      <entry key="D1" value="112.77124249240501" />
+      <entry key="W1" value="112.96727338035696" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -94,26 +104,27 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
-    &quot;Python.main.executor&quot;: &quot;Run&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;vcs.Git&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python.main.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "git-widget-placeholder": "main",
+    "last_opened_file_path": "/home/ubuntu/Downloads/README.md",
+    "node.js.detected.package.eslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "settings.editor.selected.configurable": "com.intellij.air.settings.ai.providers"
   }
-}</component>
+}]]></component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-bd0420dd69d0-f23a76ab2c22-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.8311.194" />
+        <option value="bundled-python-sdk-a73a50669f77-05d4fc6e3bdb-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.9005.85" />
       </set>
     </attachedChunks>
   </component>
