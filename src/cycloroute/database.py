@@ -1,33 +1,31 @@
-"""Private SQLite persistence for route analyses and local reports."""
-
-from __future__ import annotations
-
 import csv
 import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from cycloroute.config import REPORT_TYPES
-from cycloroute.models import Report, RouteResult
+from cycloroute.models import Report
 from cycloroute.paths import get_paths
 from cycloroute.security import secure_file
 
 
 class Database:
-    def __init__(self, path: Path | None = None):
-        self.path = Path(path) if path else get_paths().database
+    def __init__(self, path=None):
+        if path:
+            self.path = Path(path)
+        else:
+            self.path = get_paths().database
         self.initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self):
         secure_file(self.path, create=True)
         connection = sqlite3.connect(self.path, timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
-    def initialize(self) -> None:
+    def initialize(self):
         with self._connect() as connection:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS runs (
@@ -74,7 +72,7 @@ class Database:
             """)
         secure_file(self.path)
 
-    def save_run(self, result: RouteResult, origin: str = "", destination: str = "") -> int:
+    def save_run(self, result, origin="", destination=""):
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as connection:
             cursor = connection.execute(
@@ -86,40 +84,53 @@ class Database:
                  result.ranking_score, result.explanation),
             )
             run_id = int(cursor.lastrowid)
+            segment_rows = []
+            for item in result.chunks:
+                segment_row = (
+                    run_id, item.chunk.index, item.chunk.distance_m, item.chunk.elevation_gain_m,
+                    item.chunk.gradient_rad, item.chunk.surface, item.chunk.speed_mps,
+                    item.gravity_force_n, item.rolling_force_n, item.aerodynamic_force_n,
+                    item.pedal_force_n, item.time_s, item.energy_j, item.power_w,
+                )
+                segment_rows.append(segment_row)
             connection.executemany(
                 """INSERT INTO segments (run_id, chunk_index, distance_m, elevation_gain_m,
                    gradient_rad, surface, speed_mps, gravity_force_n, rolling_force_n,
                    aerodynamic_force_n, pedal_force_n, time_s, energy_j, power_w)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(
-                    run_id, item.chunk.index, item.chunk.distance_m, item.chunk.elevation_gain_m,
-                    item.chunk.gradient_rad, item.chunk.surface, item.chunk.speed_mps,
-                    item.gravity_force_n, item.rolling_force_n, item.aerodynamic_force_n,
-                    item.pedal_force_n, item.time_s, item.energy_j, item.power_w,
-                ) for item in result.chunks],
+                segment_rows,
             )
         secure_file(self.path)
         return run_id
 
-    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_runs(self, limit=50):
         with self._connect() as connection:
             rows = connection.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ?", (max(0, min(limit, 500)),))
-            return [dict(row) for row in rows]
+            run_list = []
+            for row in rows:
+                run_list.append(dict(row))
+            return run_list
 
-    def load_chunks(self, run_id: int) -> list[dict[str, Any]]:
+    def load_chunks(self, run_id):
         with self._connect() as connection:
             rows = connection.execute("SELECT * FROM segments WHERE run_id = ? ORDER BY chunk_index", (run_id,))
-            return [dict(row) for row in rows]
+            chunk_list = []
+            for row in rows:
+                chunk_list.append(dict(row))
+            return chunk_list
 
-    def export_csv(self, destination: Path) -> Path:
+    def export_csv(self, destination):
         destination = Path(destination)
         secure_file(destination, create=True)
         with self._connect() as connection:
-            rows = [dict(row) for row in connection.execute(
+            database_rows = connection.execute(
                 """SELECT runs.id AS run_id, runs.created_at, runs.origin, runs.destination,
                    runs.route_name, segments.* FROM segments JOIN runs ON runs.id = segments.run_id
                    ORDER BY runs.id DESC, segments.chunk_index"""
-            )]
+            )
+            rows = []
+            for row in database_rows:
+                rows.append(dict(row))
         if rows:
             try:
                 import pandas as pd
@@ -137,9 +148,7 @@ class Database:
         secure_file(destination)
         return destination
 
-    def add_report(
-        self, latitude: float, longitude: float, radius_m: float, report_type: str, notes: str = ""
-    ) -> Report:
+    def add_report(self, latitude, longitude, radius_m, report_type, notes=""):
         report_type = report_type.strip().lower()
         if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
             raise ValueError("Report coordinates are outside valid latitude/longitude ranges")
@@ -156,13 +165,19 @@ class Database:
             report_id = int(cursor.lastrowid)
         return Report(report_id, latitude, longitude, radius_m, report_type, notes.strip(), now)
 
-    def list_reports(self) -> list[Report]:
+    def list_reports(self):
         with self._connect() as connection:
             rows = connection.execute("SELECT * FROM reports ORDER BY id DESC")
-            return [Report(row["id"], row["latitude"], row["longitude"], row["radius_m"],
-                           row["report_type"], row["notes"], row["created_at"]) for row in rows]
+            reports = []
+            for row in rows:
+                report = Report(
+                    row["id"], row["latitude"], row["longitude"], row["radius_m"],
+                    row["report_type"], row["notes"], row["created_at"],
+                )
+                reports.append(report)
+            return reports
 
-    def delete_report(self, report_id: int) -> bool:
+    def delete_report(self, report_id):
         with self._connect() as connection:
             cursor = connection.execute("DELETE FROM reports WHERE id = ?", (report_id,))
             return cursor.rowcount > 0

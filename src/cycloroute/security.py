@@ -1,24 +1,23 @@
-"""Private local-file safeguards for application-owned paths."""
-
-from __future__ import annotations
-
 import os
 import stat
 from pathlib import Path
 
 
 class UnsafePathError(OSError):
-    """Raised when an application path is a symlink or has an unexpected owner."""
+    pass
 
 
-def _check_owner(path: Path, info: os.stat_result) -> None:
+def _check_owner(path, info):
     if os.name == "posix" and info.st_uid != os.getuid():
         raise UnsafePathError(f"Refusing path not owned by the current user: {path}")
 
 
-def _reject_symlink_components(path: Path) -> None:
+def _reject_symlink_components(path):
     absolute = Path(os.path.abspath(path))
-    for component in (absolute, *absolute.parents):
+    components = [absolute]
+    for parent in absolute.parents:
+        components.append(parent)
+    for component in components:
         try:
             info = component.lstat()
         except FileNotFoundError:
@@ -27,7 +26,7 @@ def _reject_symlink_components(path: Path) -> None:
             raise UnsafePathError(f"Refusing path containing a symlink: {component}")
 
 
-def ensure_private_dir(path: Path) -> Path:
+def ensure_private_dir(path):
     path = Path(path).expanduser()
     _reject_symlink_components(path)
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -41,7 +40,7 @@ def ensure_private_dir(path: Path) -> Path:
     return path
 
 
-def secure_file(path: Path, create: bool = False) -> Path:
+def secure_file(path, create=False):
     path = Path(path).expanduser()
     ensure_private_dir(path.parent)
     if not path.exists() and not path.is_symlink():

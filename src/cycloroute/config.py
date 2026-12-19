@@ -1,7 +1,3 @@
-"""Application defaults and external service endpoints."""
-
-from __future__ import annotations
-
 GRAVITY = 9.81
 AIR_DENSITY = 1.225
 DRAG_COEFFICIENT = 0.9

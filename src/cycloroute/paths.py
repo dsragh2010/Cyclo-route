@@ -1,42 +1,39 @@
-"""Per-user data locations and safe migration of legacy checkout data."""
-
-from __future__ import annotations
-
 import os
 import shutil
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 from cycloroute.security import UnsafePathError, ensure_private_dir, secure_file
 
 
-@dataclass(frozen=True)
 class AppPaths:
-    data_dir: Path
-    cache_dir: Path
-    state_dir: Path
+    def __init__(self, data_dir, cache_dir, state_dir):
+        self.data_dir = data_dir
+        self.cache_dir = cache_dir
+        self.state_dir = state_dir
 
     @property
-    def database(self) -> Path:
+    def database(self):
         return self.data_dir / "cycloroute.db"
 
     @property
-    def route_cache(self) -> Path:
+    def route_cache(self):
         return self.cache_dir / "route_cache.json"
 
     @property
-    def log_file(self) -> Path:
+    def log_file(self):
         return self.state_dir / "cycloroute.log"
 
 
-def _xdg(name: str, fallback: Path) -> Path:
+def _xdg(name, fallback):
     value = os.environ.get(name)
     candidate = Path(value).expanduser() if value else fallback
-    return candidate if candidate.is_absolute() else fallback
+    if candidate.is_absolute():
+        return candidate
+    return fallback
 
 
-def _base_paths() -> tuple[Path, Path, Path]:
+def _base_paths():
     home = Path.home()
     if sys.platform == "darwin":
         base = home / "Library"
@@ -52,7 +49,7 @@ def _base_paths() -> tuple[Path, Path, Path]:
     )
 
 
-def _copy_legacy(source: Path, target: Path) -> None:
+def _copy_legacy(source, target):
     if not source.exists() and not source.is_symlink():
         return
     try:
@@ -67,9 +64,10 @@ def _copy_legacy(source: Path, target: Path) -> None:
         return
 
 
-def get_paths(legacy_dir: Path | None = None) -> AppPaths:
+def get_paths(legacy_dir=None):
     data_dir, cache_dir, state_dir = _base_paths()
-    for path in (data_dir, cache_dir, state_dir):
+    all_directories = [data_dir, cache_dir, state_dir]
+    for path in all_directories:
         ensure_private_dir(path)
     paths = AppPaths(data_dir, cache_dir, state_dir)
     if legacy_dir is None:

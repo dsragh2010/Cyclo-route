@@ -1,10 +1,3 @@
-"""Glass-styled desktop interface for CycloRoute."""
-
-from __future__ import annotations
-
-from collections.abc import Callable
-from typing import Any
-
 from PySide6.QtCore import QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
@@ -30,7 +23,6 @@ from PySide6.QtWidgets import (
 
 from cycloroute import analysis, api
 from cycloroute.database import Database
-from cycloroute.models import RouteResult
 from cycloroute.ranking import rank_routes
 
 
@@ -65,7 +57,7 @@ QScrollBar::handle:vertical { background: rgba(83,126,148,90); border-radius: 4p
 
 
 class GlassCard(QFrame):
-    def __init__(self, soft: bool = False, parent: QWidget | None = None):
+    def __init__(self, soft=False, parent=None):
         super().__init__(parent)
         self.setObjectName("softCard" if soft else "glassCard")
         shadow = QGraphicsDropShadowEffect(self)
@@ -76,7 +68,7 @@ class GlassCard(QFrame):
 
 
 class Backdrop(QWidget):
-    def paintEvent(self, event: Any) -> None:
+    def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         gradient = QLinearGradient(0, 0, self.width(), self.height())
@@ -95,19 +87,24 @@ class Backdrop(QWidget):
 
 
 class ElevationProfile(QWidget):
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumHeight(155)
         self.setMaximumHeight(210)
-        self._elevations: list[float] = []
+        self._elevations = []
 
-    def set_route(self, result: RouteResult | None) -> None:
-        self._elevations = [] if result is None else [
-            float(item.chunk.start.elevation_m or 0) for item in result.chunks
-        ] + ([float(result.chunks[-1].chunk.end.elevation_m or 0)] if result.chunks else [])
+    def set_route(self, result):
+        self._elevations = []
+        if result is not None:
+            for item in result.chunks:
+                elevation = item.chunk.start.elevation_m or 0
+                self._elevations.append(float(elevation))
+            if result.chunks:
+                last_elevation = result.chunks[-1].chunk.end.elevation_m or 0
+                self._elevations.append(float(last_elevation))
         self.update()
 
-    def paintEvent(self, event: Any) -> None:
+    def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(QColor(175, 201, 211, 170), 1))
@@ -119,9 +116,12 @@ class ElevationProfile(QWidget):
         low, high = min(self._elevations), max(self._elevations)
         span = max(high - low, 1.0)
         left, right, top, bottom = 18.0, self.width() - 12.0, 14.0, self.height() - 25.0
-        points = [QPointF(left + index * (right - left) / (len(self._elevations) - 1),
-                          bottom - (value - low) / span * (bottom - top))
-                  for index, value in enumerate(self._elevations)]
+        points = []
+        for index in range(len(self._elevations)):
+            value = self._elevations[index]
+            x_position = left + index * (right - left) / (len(self._elevations) - 1)
+            y_position = bottom - (value - low) / span * (bottom - top)
+            points.append(QPointF(x_position, y_position))
         path = QPainterPath(points[0])
         for point in points[1:]:
             path.lineTo(point)
@@ -147,12 +147,12 @@ class AnalysisWorker(QThread):
     completed = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, operation: Callable[..., Any], *args: Any):
+    def __init__(self, operation, *args):
         super().__init__()
         self.operation = operation
         self.args = args
 
-    def run(self) -> None:
+    def run(self):
         try:
             self.completed.emit(self.operation(*self.args))
         except Exception as exc:
@@ -160,12 +160,12 @@ class AnalysisWorker(QThread):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, database: Database | None = None, analyzer: Callable[..., Any] | None = None):
+    def __init__(self, database=None, analyzer=None):
         super().__init__()
         self.database = database or Database()
         self.analyzer = analyzer or self._perform_analysis
-        self.results: list[RouteResult] = []
-        self._worker: AnalysisWorker | None = None
+        self.results = []
+        self._worker = None
         self.setWindowTitle("CycloRoute — Ride, understood.")
         self.setMinimumSize(980, 740)
         self.resize(1240, 920)
@@ -184,7 +184,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._build_history_tab(), "History")
         root.addWidget(self.tabs, 1)
 
-    def _header(self) -> QHBoxLayout:
+    def _header(self):
         layout = QHBoxLayout()
         identity = QVBoxLayout()
         eyebrow = QLabel("C Y C L O R O U T E")
@@ -200,13 +200,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.connection_badge, alignment=Qt.AlignmentFlag.AlignVCenter)
         return layout
 
-    def _card_layout(self, card: GlassCard, margins: tuple[int, int, int, int] = (20, 18, 20, 18)) -> QVBoxLayout:
+    def _card_layout(self, card, margins=(20, 18, 20, 18)):
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(*margins)
+        layout.setContentsMargins(margins[0], margins[1], margins[2], margins[3])
         layout.setSpacing(12)
         return layout
 
-    def _build_analyse_tab(self) -> QWidget:
+    def _build_analyse_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(8, 12, 8, 8)
@@ -300,7 +300,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(chunks_card, 1)
         return self._scroll_page(page)
 
-    def _labeled_field(self, label_text: str, field: QWidget) -> QWidget:
+    def _labeled_field(self, label_text, field):
         wrapper = QWidget()
         layout = QVBoxLayout(wrapper)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -312,7 +312,7 @@ class MainWindow(QMainWindow):
         return wrapper
 
     @staticmethod
-    def _scroll_page(page: QWidget) -> QScrollArea:
+    def _scroll_page(page):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -321,7 +321,7 @@ class MainWindow(QMainWindow):
         return scroll
 
     @staticmethod
-    def _configure_table(table: QTableWidget) -> None:
+    def _configure_table(table):
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -329,7 +329,15 @@ class MainWindow(QMainWindow):
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 
-    def _build_knowledge_tab(self) -> QWidget:
+    @staticmethod
+    def _fill_row(table, row, values, first_column_data=None):
+        for column in range(len(values)):
+            cell = QTableWidgetItem(str(values[column]))
+            if column == 0 and first_column_data is not None:
+                cell.setData(Qt.ItemDataRole.UserRole, first_column_data)
+            table.setItem(row, column, cell)
+
+    def _build_knowledge_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(8, 12, 8, 8)
@@ -388,7 +396,7 @@ class MainWindow(QMainWindow):
         self._refresh_reports()
         return self._scroll_page(page)
 
-    def _build_history_tab(self) -> QWidget:
+    def _build_history_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(8, 12, 8, 8)
@@ -427,26 +435,31 @@ class MainWindow(QMainWindow):
         self._refresh_history()
         return self._scroll_page(page)
 
-    def _perform_analysis(self, origin: str, destination: str, mass_kg: float, speed_kmh: float) -> list[RouteResult]:
-        start, end = api.geocode(origin), api.geocode(destination)
+    def _perform_analysis(self, origin, destination, mass_kg, speed_kmh):
+        start = api.geocode(origin)
+        end = api.geocode(destination)
         route_options = api.get_routes(start, end)
-        results = analysis.analyse_alternatives(route_options, mass_kg, speed_kmh, self.database.list_reports())
+        reports = self.database.list_reports()
+        results = analysis.analyse_alternatives(route_options, mass_kg, speed_kmh, reports)
         return rank_routes(results)
 
-    def _start_analysis(self) -> None:
-        origin, destination = self.origin_input.text().strip(), self.destination_input.text().strip()
+    def _start_analysis(self):
+        origin = self.origin_input.text().strip()
+        destination = self.destination_input.text().strip()
         if not origin or not destination:
             self.status_label.setText("Add both a starting place and destination to continue.")
             return
         self.analyse_button.setEnabled(False)
         self.analyse_button.setText("Analysing…")
         self.status_label.setText("Searching routes and modelling terrain, surface, and wind…")
-        self._worker = AnalysisWorker(self.analyzer, origin, destination, self.mass_input.value(), self.speed_input.value())
+        mass = self.mass_input.value()
+        speed = self.speed_input.value()
+        self._worker = AnalysisWorker(self.analyzer, origin, destination, mass, speed)
         self._worker.completed.connect(self._analysis_complete)
         self._worker.failed.connect(self._analysis_failed)
         self._worker.start()
 
-    def _analysis_complete(self, results: list[RouteResult]) -> None:
+    def _analysis_complete(self, results):
         self.analyse_button.setEnabled(True)
         self.analyse_button.setText("Analyse routes  →")
         self.results = results
@@ -454,29 +467,42 @@ class MainWindow(QMainWindow):
         for index, result in enumerate(results):
             row = self.routes_table.rowCount()
             self.routes_table.insertRow(row)
-            values = [result.name, f"{result.ranking_score:.2f}", f"{result.total_time_s / 60:.0f} min",
-                      f"{result.total_distance_m / 1000:.1f} km", f"{result.total_climb_m:.0f} m",
-                      f"{result.total_energy_j / 1000:.0f} kJ"]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                if column == 0:
-                    cell.setData(Qt.ItemDataRole.UserRole, index)
-                self.routes_table.setItem(row, column, cell)
-            self.database.save_run(result, self.origin_input.text().strip(), self.destination_input.text().strip())
-        warnings = sorted({warning for result in results for warning in result.warnings})
-        self.status_label.setText("  •  ".join(warnings) if warnings else f"Compared {len(results)} route{'s' if len(results) != 1 else ''}. Lower scores balance time and energy.")
+            values = [
+                result.name,
+                f"{result.ranking_score:.2f}",
+                f"{result.total_time_s / 60:.0f} min",
+                f"{result.total_distance_m / 1000:.1f} km",
+                f"{result.total_climb_m:.0f} m",
+                f"{result.total_energy_j / 1000:.0f} kJ",
+            ]
+            self._fill_row(self.routes_table, row, values, index)
+            origin = self.origin_input.text().strip()
+            destination = self.destination_input.text().strip()
+            self.database.save_run(result, origin, destination)
+        warning_set = set()
+        for result in results:
+            for warning in result.warnings:
+                warning_set.add(warning)
+        warnings = sorted(warning_set)
+        if warnings:
+            self.status_label.setText("  •  ".join(warnings))
+        else:
+            route_word = "route" if len(results) == 1 else "routes"
+            self.status_label.setText(
+                f"Compared {len(results)} {route_word}. Lower scores balance time and energy."
+            )
         self.connection_badge.setText("●  Analysis complete")
         if results:
             self.routes_table.selectRow(0)
         self._refresh_history()
 
-    def _analysis_failed(self, message: str) -> None:
+    def _analysis_failed(self, message):
         self.analyse_button.setEnabled(True)
         self.analyse_button.setText("Analyse routes  →")
         self.status_label.setText(f"Couldn’t complete analysis: {message}")
         self.connection_badge.setText("●  Needs attention")
 
-    def _select_route(self) -> None:
+    def _select_route(self):
         selected = self.routes_table.selectedItems()
         if not selected:
             return
@@ -492,74 +518,106 @@ class MainWindow(QMainWindow):
         for item in result.chunks:
             row = self.chunks_table.rowCount()
             self.chunks_table.insertRow(row)
-            grade = item.chunk.elevation_gain_m / item.chunk.distance_m * 100 if item.chunk.distance_m else 0
-            values = [str(item.chunk.index), f"{item.chunk.distance_m:.0f} m", f"{grade:+.1f}%",
-                      item.chunk.surface.replace("_", " ").title(), f"{item.time_s / 60:.1f} min", f"{item.energy_j / 1000:.1f} kJ"]
-            for column, value in enumerate(values):
-                self.chunks_table.setItem(row, column, QTableWidgetItem(value))
+            grade = 0
+            if item.chunk.distance_m:
+                grade = item.chunk.elevation_gain_m / item.chunk.distance_m * 100
+            values = [
+                str(item.chunk.index),
+                f"{item.chunk.distance_m:.0f} m",
+                f"{grade:+.1f}%",
+                item.chunk.surface.replace("_", " ").title(),
+                f"{item.time_s / 60:.1f} min",
+                f"{item.energy_j / 1000:.1f} kJ",
+            ]
+            self._fill_row(self.chunks_table, row, values)
 
-    def _add_report(self) -> None:
+    def _add_report(self):
         try:
-            self.database.add_report(self.report_latitude.value(), self.report_longitude.value(),
-                                      self.report_radius.value(), self.report_type.currentText(), self.report_notes.text())
+            latitude = self.report_latitude.value()
+            longitude = self.report_longitude.value()
+            radius = self.report_radius.value()
+            report_type = self.report_type.currentText()
+            notes = self.report_notes.text()
+            self.database.add_report(latitude, longitude, radius, report_type, notes)
             self.report_notes.clear()
             self._refresh_reports()
         except (ValueError, OSError) as exc:
             QMessageBox.warning(self, "Report not saved", str(exc))
 
-    def _refresh_reports(self) -> None:
+    def _refresh_reports(self):
         if not hasattr(self, "reports_table"):
             return
         reports = self.database.list_reports()
         self.reports_table.setRowCount(len(reports))
-        for row, report in enumerate(reports):
-            values = [report.report_type.title(), f"{report.latitude:.5f}, {report.longitude:.5f}",
-                      f"{report.radius_m:.0f} m", report.notes, report.created_at[:10]]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                if column == 0:
-                    cell.setData(Qt.ItemDataRole.UserRole, report.report_id)
-                self.reports_table.setItem(row, column, cell)
+        for row in range(len(reports)):
+            report = reports[row]
+            values = [
+                report.report_type.title(),
+                f"{report.latitude:.5f}, {report.longitude:.5f}",
+                f"{report.radius_m:.0f} m",
+                report.notes,
+                report.created_at[:10],
+            ]
+            self._fill_row(self.reports_table, row, values, report.report_id)
 
-    def _delete_report(self) -> None:
+    def _delete_report(self):
         row = self.reports_table.currentRow()
         if row < 0:
             return
-        report_id = self.reports_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        first_cell = self.reports_table.item(row, 0)
+        if first_cell is None:
+            return
+        report_id = first_cell.data(Qt.ItemDataRole.UserRole)
         if report_id is not None:
             self.database.delete_report(int(report_id))
             self._refresh_reports()
 
-    def _refresh_history(self) -> None:
+    def _refresh_history(self):
         if not hasattr(self, "history_table"):
             return
         runs = self.database.list_runs(50)
         self.history_table.setRowCount(len(runs))
-        for row, run in enumerate(runs):
-            values = [run["created_at"][:16].replace("T", " "), run["origin"], run["destination"],
-                      run["route_name"], f"{run['time_s'] / 60:.0f} min", f"{run['energy_j'] / 1000:.0f} kJ"]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                if column == 0:
-                    cell.setData(Qt.ItemDataRole.UserRole, run["id"])
-                self.history_table.setItem(row, column, cell)
+        for row in range(len(runs)):
+            run = runs[row]
+            date_text = run["created_at"][:16].replace("T", " ")
+            values = [
+                date_text,
+                run["origin"],
+                run["destination"],
+                run["route_name"],
+                f"{run['time_s'] / 60:.0f} min",
+                f"{run['energy_j'] / 1000:.0f} kJ",
+            ]
+            self._fill_row(self.history_table, row, values, run["id"])
 
-    def _load_history_selection(self) -> None:
+    def _load_history_selection(self):
         row = self.history_table.currentRow()
         if row < 0 or self.history_table.item(row, 0) is None:
             return
         run_id = self.history_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        if run_id is None:
+            return
         chunks = self.database.load_chunks(int(run_id))
         self.history_chunks.setRowCount(len(chunks))
-        for row_index, chunk in enumerate(chunks):
-            grade = chunk["elevation_gain_m"] / chunk["distance_m"] * 100 if chunk["distance_m"] else 0
-            values = [str(chunk["chunk_index"]), f"{chunk['distance_m']:.0f} m", f"{grade:+.1f}%",
-                      chunk["surface"].replace("_", " ").title(), f"{chunk['energy_j'] / 1000:.1f} kJ"]
-            for column, value in enumerate(values):
-                self.history_chunks.setItem(row_index, column, QTableWidgetItem(value))
+        for row_index in range(len(chunks)):
+            chunk = chunks[row_index]
+            grade = 0
+            if chunk["distance_m"]:
+                grade = chunk["elevation_gain_m"] / chunk["distance_m"] * 100
+            values = [
+                str(chunk["chunk_index"]),
+                f"{chunk['distance_m']:.0f} m",
+                f"{grade:+.1f}%",
+                chunk["surface"].replace("_", " ").title(),
+                f"{chunk['energy_j'] / 1000:.1f} kJ",
+            ]
+            self._fill_row(self.history_chunks, row_index, values)
 
-    def _export_csv(self) -> None:
-        destination, _ = QFileDialog.getSaveFileName(self, "Export segment history", "cycloroute-segments.csv", "CSV files (*.csv)")
+    def _export_csv(self):
+        dialog_result = QFileDialog.getSaveFileName(
+            self, "Export segment history", "cycloroute-segments.csv", "CSV files (*.csv)"
+        )
+        destination = dialog_result[0]
         if not destination:
             return
         try:

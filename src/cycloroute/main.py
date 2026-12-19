@@ -1,7 +1,3 @@
-"""Application entry point."""
-
-from __future__ import annotations
-
 import logging
 import sys
 
@@ -13,7 +9,7 @@ from cycloroute.paths import get_paths
 from cycloroute.security import secure_file
 
 
-def main() -> int:
+def main():
     paths = get_paths()
     secure_file(paths.log_file, create=True)
     logging.basicConfig(

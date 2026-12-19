@@ -1,5 +1,3 @@
-"""Compatibility launcher for ``python main.py`` and ``uv run main.py``."""
-
 from cycloroute.main import main
 
 
